@@ -27,8 +27,11 @@ jobs:
       - run: npm test
       - name: Browser für Rauchtests
         run: npx playwright install --with-deps chromium
-      - name: Rauchtests (Browser, baut eine Test-Version)
-        run: npx playwright test
+      # Auf GitHub gibt es keine Grafikkarte (Software-Grafik, sehr wenige Bilder/s) –
+      # zeitabhängige Spieltests laufen dort in Zeitlupe. Darum hier nur der Start-Rauchtest;
+      # die vollständigen Browser-Tests laufen vor jedem Hochladen in der Entwicklung.
+      - name: Rauchtest (Browser, baut eine Test-Version)
+        run: npx playwright test tests/e2e/start.spec.ts tests/e2e/menu.spec.ts
       # Erst jetzt die echte Version bauen – sie ersetzt die Test-Version in dist/
       - run: npm run build
       - name: Prüfen, dass kein Testzugang veröffentlicht wird
