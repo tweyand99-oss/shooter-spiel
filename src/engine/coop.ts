@@ -20,7 +20,7 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
       case 'kiste': fwd('kiste', { state: e.state, weapon: e.weapon ?? null, spot: e.spot, owner: e.owner }); break;
       case 'kauf': if (e.what.startsWith('zone:')) fwd('zone', { zone: e.what.slice(5) }); break;
       case 'treffer': if (e.player !== game.localIndex) fwd('treffer', { player: e.player, kopf: e.kopf, kill: e.kill }); break;
-      case 'spielerTreffer': if (e.player !== game.localIndex) fwd('spielerTreffer', { player: e.player, dmg: e.dmg }); break;
+      case 'spielerTreffer': if (e.player !== game.localIndex) fwd('spielerTreffer', { player: e.player, dmg: e.dmg, by: e.by ?? null }); break;
       case 'stoss': fwd('stoss', { player: e.player, dx: e.dx, dz: e.dz }); break;
       case 'schuss': if (e.player === game.localIndex) fwd('schuss', { player: e.player, weapon: e.weapon }); break;
       case 'runde': fwd('runde', { round: e.round, type: e.type }); break;

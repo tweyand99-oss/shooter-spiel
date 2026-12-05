@@ -29,7 +29,7 @@ export type GameEvent =
   | { kind: 'schuss'; player: number; weapon: WeaponId }
   | { kind: 'treffer'; player: number; kopf: boolean; kill: boolean }
   | { kind: 'kill'; player: number; zone: HitZone }
-  | { kind: 'spielerTreffer'; player: number; dmg: number }
+  | { kind: 'spielerTreffer'; player: number; dmg: number; by?: ZombieKind }
   | { kind: 'brett'; id: string; boards: number }
   | { kind: 'kauf'; player: number; what: string }
   | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number }
@@ -192,7 +192,7 @@ export class Game {
     this.zombies.onAttack((z, player, kind, dmg) => {
       const slot = this.slots.find((s) => s.player === player);
       if (!slot) return;
-      this.emit({ kind: 'spielerTreffer', player: slot.index, dmg });
+      this.emit({ kind: 'spielerTreffer', player: slot.index, dmg, by: z.kind });
       if (kind === 'tritt' && slot.remote) this.emit({ kind: 'stoss', player: slot.index, dx: player.position.x - z.position.x, dz: player.position.z - z.position.z });
     });
 

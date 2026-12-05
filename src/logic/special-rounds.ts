@@ -38,3 +38,11 @@ export function dogCount(round: number, players: 1 | 2): number {
   const idx = Math.floor((round - SPECIAL_ROUNDS.firstDogRound) / SPECIAL_ROUNDS.dogEvery);
   return Math.round((6 + 2 * Math.max(0, idx)) * (players === 2 ? 1.5 : 1));
 }
+
+/** Große Meldung zu Beginn einer Sonderrunde. */
+export const SPECIAL_MESSAGES: Partial<Record<RoundType, string>> = {
+  hunde: 'Hunderunde!',
+  nebel: 'Nebelrunde',
+  blutmond: 'Blutmond – doppelte Punkte!',
+  munitionsmangel: 'Munitionsmangel – keine Drops',
+};

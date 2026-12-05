@@ -136,14 +136,16 @@ export class GameAudio {
   }
 
   /** Rundenbeginn: Sirene im 50er-Stil, wird mit jeder Runde verzerrter. */
-  roundStart(round: number) {
+  roundStart(round: number, type = 'normal') {
     if (!this.ctx) return;
+    if (type === 'hunde') this.growl();
     const c = this.ctx, t = c.currentTime;
+    const pitch = type === 'blutmond' ? 0.6 : 1; // Blutmond: tiefere Sirene
     const o = c.createOscillator();
     o.type = 'sawtooth';
-    o.frequency.setValueAtTime(320, t);
-    o.frequency.linearRampToValueAtTime(620, t + 1.4);
-    o.frequency.linearRampToValueAtTime(380, t + 3.0);
+    o.frequency.setValueAtTime(320 * pitch, t);
+    o.frequency.linearRampToValueAtTime(620 * pitch, t + 1.4);
+    o.frequency.linearRampToValueAtTime(380 * pitch, t + 3.0);
     const shaper = c.createWaveShaper();
     const k = Math.min(400, round * 25);
     const curve = new Float32Array(256);
@@ -189,6 +191,51 @@ export class GameAudio {
   }
 
   /** Spielereignisse auf Töne abbilden. */
+  /** Kreischer: schriller, fallender Schrei. */
+  scream() {
+    this.tone(1900, 0.9, 0.14, 'sawtooth', 700);
+    this.tone(2400, 0.7, 0.07, 'square', 900, 0.05);
+    this.burst(0.8, 3200, 2, 0.12, 'bandpass');
+  }
+
+  /** Fetter Brocken platzt, Säure zischt. */
+  acid() {
+    this.burst(0.25, 400, 1, 0.35, 'lowpass');
+    this.tone(90, 0.3, 0.2, 'sine', 40);
+    this.burst(1.6, 5000, 0.7, 0.08, 'highpass', 0, 0.15);
+  }
+
+  /** Hunde knurren (Beginn der Hunderunde). */
+  growl() {
+    for (let i = 0; i < 3; i++) this.tone(70 + i * 9, 1.1, 0.12, 'sawtooth', 55, i * 0.35);
+    this.burst(1.4, 300, 3, 0.1, 'bandpass');
+  }
+
+  /** Hund beißt/bellt. */
+  bark() {
+    this.tone(420, 0.12, 0.18, 'square', 260);
+    this.burst(0.12, 900, 2, 0.15, 'bandpass');
+  }
+
+  /** Boss erscheint: tiefes Brüllen. */
+  roar() {
+    this.tone(95, 2.2, 0.22, 'sawtooth', 55);
+    this.tone(142, 2.0, 0.12, 'sawtooth', 70, 0.1);
+    this.burst(2.0, 500, 1, 0.15, 'lowpass');
+  }
+
+  /** Stampfer: dumpfes Dröhnen. */
+  stomp() {
+    this.tone(55, 0.9, 0.4, 'sine', 28);
+    this.burst(0.6, 180, 0.7, 0.4, 'lowpass');
+  }
+
+  /** Helm oder Weste bricht: metallisches Klirren. */
+  armorBreak() {
+    [1250, 1870, 2630].forEach((f, i) => this.tone(f, 0.35, 0.09, 'triangle', f * 0.8, i * 0.015));
+    this.burst(0.15, 4000, 1, 0.15, 'highpass');
+  }
+
   /** Drop erscheint (leises Funkeln) oder wird genommen (Fanfare). */
   drop(action: 'neu' | 'weg' | 'genommen') {
     if (action === 'neu') { this.tone(1320, 0.12, 0.08, 'sine'); this.tone(1760, 0.16, 0.06, 'sine', undefined, 0.08); }
@@ -199,11 +246,16 @@ export class GameAudio {
     switch (e.kind) {
       case 'schuss': this.shot(e.weapon, e.player === localIndex); break;
       case 'treffer': if (e.player === localIndex) this.hit(e.kopf, e.kill); break;
-      case 'spielerTreffer': if (e.player === localIndex) this.hurt(); break;
+      case 'spielerTreffer': if (e.player === localIndex) { this.hurt(); if (e.by === 'hund') this.bark(); } break;
       case 'brett': this.board(); break;
       case 'kauf': if (e.player === localIndex) this.buy(); break;
       case 'kiste': this.box(e.state); break;
-      case 'runde': this.roundStart(e.round); break;
+      case 'runde': this.roundStart(e.round, e.type); break;
+      case 'schrei': this.scream(); break;
+      case 'gefahr': if (e.hazard === 'saeure') this.acid(); break;
+      case 'boss': this.roar(); break;
+      case 'stampfer': this.stomp(); break;
+      case 'panzer': this.armorBreak(); break;
       case 'nachladen': if (e.player === localIndex) this.reload(); break;
       case 'drop': this.drop(e.action); break;
     }

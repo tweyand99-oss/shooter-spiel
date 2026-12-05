@@ -13,6 +13,8 @@ export class Hud {
   private readonly crossEl: HTMLDivElement;
   private readonly bossEl: HTMLDivElement;
   private readonly doubleEl: HTMLDivElement;
+  private readonly specialEl: HTMLDivElement;
+  private specialLeft = 0;
   private readonly bossName: HTMLDivElement;
   private readonly bossFill: HTMLElement;
   private toastLeft = 0;
@@ -46,7 +48,9 @@ export class Hud {
     this.bossEl.hidden = true;
     this.doubleEl = el('div', 'hud-doppelt');
     this.doubleEl.hidden = true;
-    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl);
+    this.specialEl = el('div', 'hud-sonder');
+    this.specialEl.hidden = true;
+    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl, this.specialEl);
     parent.appendChild(this.root);
     this.visible = false;
   }
@@ -58,6 +62,14 @@ export class Hud {
     this.toastEl.textContent = text;
     this.toastEl.hidden = false;
     this.toastLeft = sec;
+  }
+
+  /** Große Meldung für Sonderrunden. */
+  special(text: string, cls = '', sec = 4) {
+    this.specialEl.textContent = text;
+    this.specialEl.className = `hud-sonder ${cls}`.trim();
+    this.specialEl.hidden = false;
+    this.specialLeft = sec;
   }
 
   hurtFlash() { this.flashLeft = 0.25; }
@@ -114,6 +126,10 @@ export class Hud {
       }
     }
 
+    if (this.specialLeft > 0) {
+      this.specialLeft -= dt;
+      if (this.specialLeft <= 0) this.specialEl.hidden = true;
+    }
     if (this.toastLeft > 0) {
       this.toastLeft -= dt;
       if (this.toastLeft <= 0) this.toastEl.hidden = true;

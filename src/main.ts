@@ -1,4 +1,4 @@
-import { createRenderer, createBaseScene } from './engine/renderer';
+import { createRenderer, createBaseScene, applyAtmosphere } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
 import { Game } from './engine/game';
@@ -10,6 +10,7 @@ import { GameAudio } from './engine/audio';
 import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
 import { loadSettings, saveSettings, type Settings } from './logic/settings';
 import { ROOM_ALPHABET } from './logic/net-protocol';
+import { SPECIAL_MESSAGES } from './logic/special-rounds';
 import { Hud } from './ui/hud';
 import { Menu, codeInput } from './ui/menu';
 import { showSettings } from './ui/settings-menu';
@@ -97,7 +98,11 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   g.onEvent((e) => {
     audio.onGameEvent(e, g.localIndex);
     if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
-    if (e.kind === 'runde') hud.toast(e.type === 'hunde' ? `Runde ${e.round} – Hunderunde!` : `Runde ${e.round}`, 2.5);
+    if (e.kind === 'runde') {
+      hud.toast(`Runde ${e.round}`, 2.5);
+      const text = SPECIAL_MESSAGES[e.type];
+      if (text) hud.special(text, e.type);
+    }
     if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.toast(e.name, 2);
     if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
   });
@@ -335,11 +340,20 @@ setInterval(() => {
 
 let last = performance.now();
 let lastFpsUpdate = 0;
+let atmosphere = '';
+function updateAtmosphere() {
+  const type = game ? game.rounds.type : 'normal';
+  if (type === atmosphere) return;
+  atmosphere = type;
+  applyAtmosphere(scene, type);
+}
+
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   input.update(dt);
   if (menu.isOpen) menu.updateGamepad(input.gamepad, dt);
+  updateAtmosphere();
 
   if (game) {
     guestHook?.onFrame();

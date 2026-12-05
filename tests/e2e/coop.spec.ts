@@ -128,3 +128,11 @@ test('Review Focus 3: Gast sieht Art, Panzerung, Rundenart und Drops des Hosts',
     return g.drops.drops.length === 0 && g.local.wallet.multiplier === 2 && (g.hud().doubleSec ?? 0) > 25;
   }, undefined, { timeout: 5000 });
 });
+
+test('Koop: Blutmond beim Host färbt beim Gast Nebel und Himmel', async ({ context }) => {
+  test.setTimeout(45_000);
+  const { host, guest } = await connect(context);
+  const before = await guest.evaluate(() => (window as Any).__game.scene.fog.color.getHex());
+  await host.evaluate(() => { const g = (window as Any).__game.game; g.roundsEnabled = false; g.rounds.type = 'blutmond'; });
+  await guest.waitForFunction((b) => (window as Any).__game.scene.fog.color.getHex() !== b, before, { timeout: 5000 });
+});
