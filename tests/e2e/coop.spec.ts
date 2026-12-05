@@ -51,9 +51,9 @@ test('Koop: Gast tritt bei und sieht die Zombies des Hosts', async ({ context })
 test('Prüfschwerpunkt 2: Gast schließt den Tab → Host spielt alleine weiter', async ({ context }) => {
   test.setTimeout(45_000);
   const { host, guest } = await connect(context);
-  await host.evaluate(() => { (window as Any).__game.game.rounds.startAt(5); });
+  await host.evaluate(() => { (window as Any).__game.game.rounds.startAt(4); });
   const before = await host.evaluate(() => (window as Any).__game.game.rounds.remaining);
-  expect(before).toBe(24); // 2 Spieler, Runde 5
+  expect(before).toBe(20); // 2 Spieler, Runde 4
   await guest.close();
   await host.waitForFunction(() => (window as Any).__game.game.slots[1].connected === false, undefined, { timeout: 10_000 });
   const r = await host.evaluate(() => ({
@@ -62,7 +62,7 @@ test('Prüfschwerpunkt 2: Gast schließt den Tab → Host spielt alleine weiter'
     avatar: !!(window as Any).__game.scene.getObjectByName('mitspieler'),
   }));
   expect(r.players).toBe(1);
-  expect(r.remaining).toBe(16);
+  expect(r.remaining).toBe(14);
   expect(r.avatar).toBe(false);
   await expect(host.getByText('Du spielst alleine weiter')).toBeVisible();
 });
