@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
-import { WeaponState, WEAPON_NAMES, AUTOMATIC, computeDamage, spreadDirections, type WeaponId, type HitZone } from '../logic/weapons';
+import { WeaponState, WEAPON_IDS, WEAPON_NAMES, AUTOMATIC, computeDamage, spreadDirections, type WeaponId, type HitZone } from '../logic/weapons';
 import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
@@ -23,7 +23,6 @@ import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7 } as const;
 const INTERACT_RANGE = 1.9;
-const ALL_WEAPONS: WeaponId[] = ['pistole', 'smg', 'sturmgewehr', 'schrotflinte'];
 
 export type GameEvent =
   | { kind: 'schuss'; player: number; weapon: WeaponId }
@@ -458,7 +457,7 @@ export class Game {
         b.timer = b.phase === 'dreht' ? BOX_SPIN_SEC : b.phase === 'angebot' ? BOX_TAKE_SEC : 3;
         this.box.spotIndex = Number(data.spot ?? 0);
         if (b.phase === 'bereit') { this.boxWeaponMesh.visible = false; this.placeBox(); }
-        if (b.phase === 'angebot' && b.weapon) this.boxWeaponMesh.scale.z = ALL_WEAPONS.indexOf(b.weapon) * 0.3 + 0.6;
+        if (b.phase === 'angebot' && b.weapon) this.boxWeaponMesh.scale.z = WEAPON_IDS.indexOf(b.weapon) * 0.05 + 0.6;
         break;
       }
       case 'zone':
@@ -1000,7 +999,7 @@ export class Game {
           this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: b.owner });
         } else {
           b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
-          this.boxWeaponMesh.scale.z = ALL_WEAPONS.indexOf(res) * 0.3 + 0.6;
+          this.boxWeaponMesh.scale.z = WEAPON_IDS.indexOf(res) * 0.05 + 0.6;
           this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: b.owner });
         }
       }

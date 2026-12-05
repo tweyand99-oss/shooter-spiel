@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest';
-import { WEAPONS, WeaponState, computeDamage, spreadDirections } from '../../src/logic/weapons';
+import { WEAPONS, WEAPON_IDS, WEAPON_NAMES, WeaponState, computeDamage, spreadDirections, isWonder } from '../../src/logic/weapons';
 
 test('Werte laut Plan', () => {
-  expect(WEAPONS.pistole).toEqual({ damage: 40, pellets: 1, rpm: 300, mag: 8, reserve: 64, reloadSec: 1.4, spreadDeg: 1, tier: 1 });
+  expect(WEAPONS.pistole).toMatchObject({ damage: 40, pellets: 1, rpm: 300, mag: 8, reserve: 64, reloadSec: 1.4, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false });
   expect(WEAPONS.schrotflinte.pellets).toBe(8);
   expect(WEAPONS.smg.tier).toBe(2);
 });
@@ -80,4 +80,29 @@ test('Streuung bleibt innerhalb von spreadDeg, Schrot liefert 8 Richtungen', () 
     const ang = (Math.acos(-d.z / Math.hypot(d.x, d.y, d.z)) * 180) / Math.PI;
     expect(ang).toBeLessThanOrEqual(8 + 1e-6);
   }
+});
+
+test('22 Waffen: 18 normale und 4 Wunderwaffen', () => {
+  expect(WEAPON_IDS.length).toBe(22);
+  expect(new Set(WEAPON_IDS).size).toBe(22);
+  expect(Object.keys(WEAPONS).sort()).toEqual([...WEAPON_IDS].sort());
+  expect(WEAPON_IDS.filter(isWonder)).toEqual(['blitzspule', 'frostrahler', 'schwerkraft', 'lavawerfer']);
+  for (const id of WEAPON_IDS) expect(isWonder(id)).toBe(WEAPONS[id].tier === 4);
+});
+
+test('Namen: deutsch, keine echten Marken', () => {
+  const banned = /\b(glock|colt|beretta|uzi|ak-?47|m4|mp5|remington|barrett|kalaschnikow|heckler|sig|ray ?gun|thunder|wunderwaffe dg)\b/i;
+  for (const id of WEAPON_IDS) {
+    expect(WEAPON_NAMES[id].length).toBeGreaterThan(2);
+    expect(WEAPON_NAMES[id]).not.toMatch(banned);
+  }
+});
+
+test('Feuerarten laut Plan', () => {
+  expect(WEAPONS.langer_atem).toMatchObject({ damage: 400, pierce: 4, class: 'scharf' });
+  expect(WEAPONS.kanonenrohr).toMatchObject({ mode: 'explosiv', splash: 4 });
+  expect(WEAPONS.blitzspule).toMatchObject({ mode: 'kette', chain: 5 });
+  expect(WEAPONS.frostrahler).toMatchObject({ mode: 'kegel', effect: 'frost', automatic: true, cone: { range: 9, deg: 14 } });
+  expect(WEAPONS.lavawerfer).toMatchObject({ mode: 'kegel', effect: 'brand', cone: { range: 7, deg: 22 } });
+  expect(WEAPONS.schwerkraft.mode).toBe('wirbel');
 });

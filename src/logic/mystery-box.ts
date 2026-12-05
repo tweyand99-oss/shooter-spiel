@@ -1,4 +1,4 @@
-import { WEAPONS, type WeaponId } from './weapons';
+import { WEAPONS, WEAPON_IDS, isWonder, type WeaponId } from './weapons';
 
 export const BOX_COST = 950;
 export const MOVE_CHANCE = 0.12;
@@ -8,8 +8,9 @@ export const BOX_TAKE_SEC = 8;
 /** Höchstens so viele Waffen trägt ein Spieler. */
 export const MAX_CARRIED = 2;
 
-const TIER_WEIGHT: Record<1 | 2 | 3, number> = { 1: 0.5, 2: 0.35, 3: 0.15 };
-const ALL = Object.keys(WEAPONS) as WeaponId[];
+/** Gewichte je Stufe [C]; Stufe 4 = Wunderwaffen. */
+const TIER_WEIGHT: Record<1 | 2 | 3 | 4, number> = { 1: 0.4, 2: 0.36, 3: 0.2, 4: 0.04 };
+const ALL = [...WEAPON_IDS] as WeaponId[];
 
 /** Waffenkiste: zufällige Waffe nach Stufen-Gewichtung, zieht gelegentlich um. */
 export class MysteryBox {
@@ -31,10 +32,13 @@ export class MysteryBox {
     }
     this.rollsHere++;
 
-    const avail = ALL.filter((w) => !current.includes(w));
-    const pool = avail.length > 0 ? avail : ALL;
+    // höchstens eine Wunderwaffe im Gepäck
+    const hasWonder = current.some(isWonder);
+    const allowed = ALL.filter((w) => !(hasWonder && isWonder(w)));
+    const avail = allowed.filter((w) => !current.includes(w));
+    const pool = avail.length > 0 ? avail : allowed;
     // Stufe ziehen (nur Stufen, aus denen noch etwas verfügbar ist)
-    const tiers = ([1, 2, 3] as const).filter((t) => pool.some((w) => WEAPONS[w].tier === t));
+    const tiers = ([1, 2, 3, 4] as const).filter((t) => pool.some((w) => WEAPONS[w].tier === t));
     const total = tiers.reduce((s, t) => s + TIER_WEIGHT[t], 0);
     let r = rng() * total;
     let tier = tiers[tiers.length - 1];
