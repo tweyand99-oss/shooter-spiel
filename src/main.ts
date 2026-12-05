@@ -263,11 +263,16 @@ function openPause(text?: string) {
   if (document.pointerLockElement) document.exitPointerLock(); // Maus fürs Menü freigeben
   if (mode === 'solo') paused = true;
   else game.localInputBlocked = true;
+  showPauseMenu(text);
+}
+
+/** Pausenmenü zeigen – auch wenn gerade ein anderes Menü (Einstellungen) offen ist. */
+function showPauseMenu(text?: string) {
   menu.show('Pause', {
     text: text ?? (mode === 'solo' ? undefined : 'Das Spiel läuft weiter.'),
     buttons: [
       { label: 'Weiter', id: 'p-weiter', onClick: enterPlay },
-      { label: 'Einstellungen', onClick: () => openSettings(() => openPause(text)) },
+      { label: 'Einstellungen', onClick: () => openSettings(() => showPauseMenu(text)) },
       { label: 'Hauptmenü', onClick: reloadToMenu },
     ],
     back: enterPlay,

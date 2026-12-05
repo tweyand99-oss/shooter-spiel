@@ -121,3 +121,20 @@ test('Spieltest: Fenster ohne Maus-Fixierung → Umsehen per Maus geht trotzdem'
   const y1 = await page.evaluate(() => (window as Any).__game.player.yaw);
   expect(Math.abs(y1 - y0)).toBeGreaterThan(0.05);
 });
+
+test('Spieltest: aus den Einstellungen im Pausenmenü kommt man mit Zurück und Esc wieder raus', async ({ page }) => {
+  await page.goto('./?start=solo');
+  await page.waitForFunction(() => !!(window as Any).__game?.game);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyP');
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.locator('#einst-fps').click(); // etwas umstellen
+  await page.locator('#einst-zurueck').click();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.locator('#einst-zurueck').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+  await page.locator('#p-weiter').click();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
+});
