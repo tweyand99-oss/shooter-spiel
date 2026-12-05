@@ -12,6 +12,7 @@ export class Hud {
   private readonly toastEl: HTMLDivElement;
   private readonly crossEl: HTMLDivElement;
   private readonly bossEl: HTMLDivElement;
+  private readonly doubleEl: HTMLDivElement;
   private readonly bossName: HTMLDivElement;
   private readonly bossFill: HTMLElement;
   private toastLeft = 0;
@@ -43,7 +44,9 @@ export class Hud {
     bar.appendChild(this.bossFill);
     this.bossEl.append(this.bossName, bar);
     this.bossEl.hidden = true;
-    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl);
+    this.doubleEl = el('div', 'hud-doppelt');
+    this.doubleEl.hidden = true;
+    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl);
     parent.appendChild(this.root);
     this.visible = false;
   }
@@ -95,6 +98,12 @@ export class Hud {
       this.promptEl.hidden = !s.prompt;
     }
     if (this.changed('dead', String(s.dead))) this.crossEl.hidden = s.dead;
+
+    const dbl = s.doubleSec !== undefined ? `2× Punkte · ${Math.ceil(s.doubleSec)} s` : '';
+    if (this.changed('dbl', dbl)) {
+      this.doubleEl.hidden = !dbl;
+      this.doubleEl.textContent = dbl;
+    }
 
     const boss = s.boss ? `${s.boss.name}|${(s.boss.frac * 100).toFixed(1)}` : '';
     if (this.changed('boss', boss)) {

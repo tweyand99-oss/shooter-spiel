@@ -189,6 +189,12 @@ export class GameAudio {
   }
 
   /** Spielereignisse auf Töne abbilden. */
+  /** Drop erscheint (leises Funkeln) oder wird genommen (Fanfare). */
+  drop(action: 'neu' | 'weg' | 'genommen') {
+    if (action === 'neu') { this.tone(1320, 0.12, 0.08, 'sine'); this.tone(1760, 0.16, 0.06, 'sine', undefined, 0.08); }
+    if (action === 'genommen') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 0.12, 'triangle', undefined, i * 0.07));
+  }
+
   onGameEvent(e: GameEvent, localIndex: number) {
     switch (e.kind) {
       case 'schuss': this.shot(e.weapon, e.player === localIndex); break;
@@ -199,6 +205,7 @@ export class GameAudio {
       case 'kiste': this.box(e.state); break;
       case 'runde': this.roundStart(e.round); break;
       case 'nachladen': if (e.player === localIndex) this.reload(); break;
+      case 'drop': this.drop(e.action); break;
     }
   }
 }

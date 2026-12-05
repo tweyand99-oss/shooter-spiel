@@ -13,7 +13,9 @@ import { Player } from './player';
 import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { HazardView } from './hazard-view';
 import { ZOMBIE_STATS, pickKind, type ZombieKind } from '../logic/zombie-types';
-import { DropManager } from '../logic/drops';
+import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
+import { DropsView } from './drops-view';
+import { SPECIAL_ROUNDS } from '../logic/special-rounds';
 import type { RoundType } from '../logic/special-rounds';
 import { WeaponView } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
@@ -38,7 +40,8 @@ export type GameEvent =
   | { kind: 'schrei'; x: number; z: number }
   | { kind: 'panzer'; part: 'helm' | 'weste' }
   | { kind: 'stampfer'; x: number; z: number }
-  | { kind: 'boss'; round: number };
+  | { kind: 'boss'; round: number }
+  | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
 export interface Slot {
   index: number;
@@ -77,6 +80,8 @@ export interface HudState {
   reloadKey: string;
   /** Lebensleiste des Bosses, solange einer lebt. */
   boss?: { name: string; frac: number };
+  /** Restsekunden „Doppelte Punkte“. */
+  doubleSec?: number;
 }
 
 const PAD_NAMES: Record<number, string> = {
@@ -127,6 +132,7 @@ export class Game {
   private readonly hazardView: HazardView;
   /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
   readonly drops = new DropManager();
+  private readonly dropsView: DropsView;
 
   constructor(
     scene: THREE.Scene,
@@ -158,6 +164,7 @@ export class Game {
     this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
     this.hazardView = new HazardView(scene);
+    this.dropsView = new DropsView(scene);
     this.zombies.onScream((z) => {
       this.rounds.hurry(SPECIAL.screamHurry);
       this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
@@ -258,6 +265,7 @@ export class Game {
     if (this.role === 'gast') { this.updateGuest(dt); return; }
     this.now += dt;
     const active = this.slots.filter((s) => s.connected);
+    this.updateMultipliers();
 
     for (const s of active) {
       if (s.remote) {
@@ -272,7 +280,10 @@ export class Game {
       this.updateInteraction(s);
       this.applyLava(s, dt);
       this.applyHazards(s, dt);
+      const d = this.drops.tryPickup(s.player.position);
+      if (d) this.pickUpDrop(d, s);
     }
+    for (const d of this.drops.update(dt)) this.emit({ kind: 'drop', action: 'weg', id: d.id });
     this.physics.step(dt);
 
     if (this.roundsEnabled) {
@@ -281,6 +292,7 @@ export class Game {
     }
     this.zombies.update(dt, active.map((s) => s.player));
     this.hazardView.sync(this.zombies.hazards.list);
+    this.dropsView.sync(this.drops.drops, dt);
     this.updateBox(dt);
 
     // Spiel vorbei, wenn alle verbundenen Spieler tot sind
@@ -339,6 +351,7 @@ export class Game {
       lowHealth: s.player.health < 40,
       reloadKey: keyLabel('nachladen', s.input.device, this.bindingsOf(s)),
       boss: this.bossHud(),
+      doubleSec: this.drops.doubleActive ? this.drops.doubleLeft : undefined,
     };
   }
 
@@ -676,14 +689,20 @@ export class Game {
 
   private onZombieKilled(z: Zombie, by: number, zone: HitZone) {
     if (this.role === 'gast') return;
+    this.updateMultipliers();
     this.rounds.onZombieKilled();
+    // Zufalls-Drop nur bei Kills durch Spieler (nicht Boss/Hunde-Sonderdrops doppelt)
+    if (this.slots[by] && z.kind !== 'boss') {
+      const kind = this.drops.roll(Math.random, this.rounds.type);
+      if (kind) this.spawnDrop(kind, z.position);
+    }
     if (z.kind === 'boss') {
       for (const s of this.slots) if (s.connected) s.wallet.bonus(500);
-      this.drops.spawn('munition', { x: z.position.x, y: 0, z: z.position.z });
+      this.spawnDrop('munition', z.position);
     }
     // Letzter Hund der Hunderunde: volle Munition
     if (z.kind === 'hund' && this.rounds.type === 'hunde' && this.rounds.remaining === 0) {
-      this.drops.spawn('munition', { x: z.position.x, y: 0, z: z.position.z });
+      this.spawnDrop('munition', z.position);
     }
     const slot = this.slots[by];
     if (slot) {
@@ -696,6 +715,7 @@ export class Game {
 
   private onRoundStart(round: number) {
     this.limiter.newRound();
+    this.drops.newRound();
     this.zombies.round = round;
     // Im Koop stehen Gefallene zur neuen Runde wieder auf
     for (const s of this.slots) {
@@ -709,6 +729,50 @@ export class Game {
   }
 
   // --- Lava --------------------------------------------------------------
+
+  // --- Drops -------------------------------------------------------------
+
+  /** Punkte-Faktor: Doppelte Punkte × Blutmond. */
+  private updateMultipliers() {
+    const m = (this.drops.doubleActive ? 2 : 1) * (this.rounds.type === 'blutmond' ? SPECIAL_ROUNDS.blutmond.pointFactor : 1);
+    for (const s of this.slots) if (s) s.wallet.multiplier = m;
+  }
+
+  spawnDrop(kind: DropKind, at: Vec3): Drop {
+    const d = this.drops.spawn(kind, { x: at.x, y: 0, z: at.z });
+    this.emit({ kind: 'drop', action: 'neu', id: d.id, drop: d });
+    return d;
+  }
+
+  private pickUpDrop(d: Drop, by: Slot) {
+    switch (d.kind) {
+      case 'munition':
+        for (const s of this.slots) if (s?.connected) for (const w of s.weapons) w.refill();
+        break;
+      case 'doppelt':
+        this.drops.activateDouble();
+        break;
+      case 'feuerregen':
+        for (const z of [...this.zombies.list]) {
+          if (z.state === 'tot') continue;
+          // Boss verliert nur einen Teil seiner LP; alle anderen sterben ohne Einzelpunkte
+          if (z.kind === 'boss') this.zombies.hit(z, 'koerper', z.maxHp * DROP_CONFIG.bossDamageShare, -1);
+          else this.zombies.hit(z, 'koerper', 1e12, -1);
+        }
+        by.wallet.bonus(DROP_CONFIG.feuerregenPoints);
+        break;
+      case 'bretter':
+        for (const b of this.barricadeSpots) {
+          b.barricade.boards = BOARD_COUNT;
+          this.updateBoards(b);
+          this.emit({ kind: 'brett', id: b.barricade.id, boards: b.barricade.boards });
+        }
+        by.wallet.bonus(DROP_CONFIG.bretterPoints);
+        break;
+    }
+    this.updateMultipliers();
+    this.emit({ kind: 'drop', action: 'genommen', id: d.id, by: by.index, name: DROP_NAMES[d.kind] });
+  }
 
   /** Säure und Brandspuren schaden nur Spielern am Boden. */
   private applyHazards(s: Slot, dt: number) {

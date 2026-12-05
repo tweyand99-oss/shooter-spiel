@@ -98,6 +98,7 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
     audio.onGameEvent(e, g.localIndex);
     if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
     if (e.kind === 'runde') hud.toast(e.type === 'hunde' ? `Runde ${e.round} – Hunderunde!` : `Runde ${e.round}`, 2.5);
+    if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.toast(e.name, 2);
     if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
   });
   game = g;
