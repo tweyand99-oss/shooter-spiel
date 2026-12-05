@@ -138,3 +138,14 @@ test('Spieltest: aus den Einstellungen im Pausenmenü kommt man mit Zurück und 
   await page.locator('#p-weiter').click();
   await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
 });
+
+test('Spieltest: in normalem Chrome wird die Maus beim Klick ins Bild eingefangen', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Alleine spielen' }).click();
+  await page.waitForFunction(() => !!(window as Any).__game?.game);
+  await page.waitForTimeout(500);
+  await page.mouse.click(640, 360);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => !!document.pointerLockElement)).toBe(true);
+  expect(await page.evaluate(() => (window as Any).__game.input.lookWithoutLock)).toBe(false);
+});

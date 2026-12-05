@@ -102,38 +102,42 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
 }
 
 // Manche Fenster (z. B. der Browser in der Claude-App) verbieten das Einfangen der Maus.
-// Dann wird mit freier Maus umgesehen.
+// Scheitert das Einfangen, wird mit freier Maus umgesehen – bis es beim nächsten Klick klappt.
 let lockHintShown = false;
-function lockUnavailable() {
-  if (input.lookWithoutLock) return;
+let lockFailures = 0;
+function lockFailed() {
+  lockFailures++;
   input.lookWithoutLock = true;
   canvas.style.cursor = 'none';
-  if (!lockHintShown && game) {
+  // erst nach einem gescheiterten Versuch mit echtem Klick ins Bild ist es wirklich gesperrt
+  if (lockFailures >= 2 && !lockHintShown && game && !menu.isOpen) {
     lockHintShown = true;
     hud.toast('Die Maus kann in diesem Fenster nicht eingefangen werden. Im Chrome- oder Edge-Fenster spielt es sich besser.', 6);
   }
 }
-const policy = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
-if (policy && !policy.allowsFeature('pointer-lock')) lockUnavailable();
-document.addEventListener('pointerlockerror', lockUnavailable);
+document.addEventListener('pointerlockerror', lockFailed);
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement) {
+    input.lookWithoutLock = false; // Einfangen klappt → normale Steuerung
+    canvas.style.cursor = '';
+    lockFailures = 0;
+  }
+});
 
 function lockPointer() {
-  if (input.lookWithoutLock) return;
+  if (document.pointerLockElement) return;
   try {
     const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
-    if (r && typeof r.catch === 'function') r.catch(lockUnavailable);
+    if (r && typeof r.catch === 'function') r.catch(lockFailed);
   } catch {
-    lockUnavailable();
+    lockFailed();
   }
 }
 
 function enterPlay() {
-  if (lockHintShown === false && input.lookWithoutLock && game) {
-    lockHintShown = true;
-    setTimeout(() => hud.toast('Die Maus kann in diesem Fenster nicht eingefangen werden. Im Chrome- oder Edge-Fenster spielt es sich besser.', 6), 300);
-  }
   menu.hide();
   hud.visible = true;
+  if (!document.pointerLockElement) hud.toast('Klick ins Bild, um die Maus einzufangen.', 3);
   paused = false;
   if (game) game.localInputBlocked = false;
   input.releaseAll();
