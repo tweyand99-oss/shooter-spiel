@@ -45,3 +45,13 @@ test('Speichern und wieder laden', async () => {
   expect(s.invertY).toBe(true);
   expect(s.sensMouse).toBe(0.003);
 });
+
+test('Figur: gespeicherte Wahl bleibt, unbekannte wird „standard“', async () => {
+  const st = memoryStore();
+  await saveSettings({ ...DEFAULT_SETTINGS, figur: 'ofelia' }, st);
+  expect((await loadSettings(st)).figur).toBe('ofelia');
+  const st2 = memoryStore({ einstellungen: JSON.stringify({ ...DEFAULT_SETTINGS, figur: '<script>' }) });
+  expect((await loadSettings(st2)).figur).toBe('standard');
+  const st3 = memoryStore({ einstellungen: JSON.stringify({ quality: 'mittel' }) });
+  expect((await loadSettings(st3)).figur).toBe('standard');
+});

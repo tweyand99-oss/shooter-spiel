@@ -9,6 +9,8 @@ import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
 import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
 import { loadSettings, saveSettings, type Settings } from './logic/settings';
+import { FIGURES, figureInfo } from './engine/figures';
+import { FigurePreview } from './ui/figure-preview';
 import { ROOM_ALPHABET } from './logic/net-protocol';
 import { SPECIAL_MESSAGES } from './logic/special-rounds';
 import { Hud } from './ui/hud';
@@ -166,6 +168,43 @@ async function startSolo() {
 // --- Menüs ---------------------------------------------------------------------
 const reloadToMenu = () => { location.href = location.pathname + (backend === 'lokal' ? '?netz=lokal' : ''); };
 
+/** Figurenauswahl mit drehender Vorschau. */
+function figureScreen() {
+  const preview = new FigurePreview();
+  const box = document.createElement('div');
+  box.className = 'figur-auswahl';
+  const list = document.createElement('div');
+  list.className = 'figur-liste';
+  const note = document.createElement('p');
+  note.className = 'menue-text figur-hinweis';
+  const mark = () => {
+    for (const b of list.querySelectorAll('button')) b.classList.toggle('gewaehlt', b.id === `f-${settings.figur}`);
+    const info = figureInfo(settings.figur);
+    note.textContent = (info.stehend ? '' : 'Hockend modelliert – im Koop sieht dein Mitspieler dich vorerst als Standardfigur. ')
+      + (info.credit ? `Modell: ${info.credit} (CC BY 4.0)` : '');
+  };
+  for (const f of FIGURES) {
+    const b = document.createElement('button');
+    b.className = 'menue-knopf figur-knopf';
+    b.id = `f-${f.id}`;
+    b.textContent = f.name;
+    b.addEventListener('click', () => {
+      settings = { ...settings, figur: f.id };
+      void saveSettings(settings);
+      mark();
+      void preview.show(f.id);
+    });
+    list.appendChild(b);
+  }
+  box.append(preview.el, list);
+  const wrap = document.createElement('div');
+  wrap.append(box, note);
+  const back = () => { preview.dispose(); showMain(); };
+  menu.show('Figur wählen', { subtitle: 'Animationen und Bewegungen kommen noch', custom: wrap, buttons: [{ label: 'Zurück', id: 'f-zurueck', onClick: back }], back });
+  mark();
+  void preview.show(settings.figur);
+}
+
 function showMain() {
   mode = 'menu';
   hud.visible = false;
@@ -175,6 +214,7 @@ function showMain() {
       { label: 'Alleine spielen', id: 'm-solo', onClick: () => void startSolo() },
       { label: 'Koop hosten', id: 'm-host', onClick: () => void hostFlow() },
       { label: 'Koop beitreten', id: 'm-join', onClick: () => joinScreen() },
+      { label: 'Figur wählen', id: 'm-figur', onClick: () => figureScreen() },
       { label: 'Einstellungen', id: 'm-einst', onClick: () => openSettings(showMain) },
     ],
   });
@@ -219,7 +259,7 @@ async function startHost() {
   const g = await newGame('host', 2, 0);
   remote = new RemoteInput();
   g.setRemoteInput(1, remote);
-  attachHost(g, net, remote, () => hud.toast('Dein Mitspieler hat das Spiel verlassen. Du spielst alleine weiter.', 5));
+  attachHost(g, net, remote, () => hud.toast('Dein Mitspieler hat das Spiel verlassen. Du spielst alleine weiter.', 5), () => settings.figur);
   enterPlay();
   hud.toast('Mitspieler ist da – viel Glück!', 3);
 }
@@ -266,7 +306,7 @@ async function joinFlow(code: string) {
     hud.visible = false;
     menu.show('Host hat das Spiel verlassen', { text: 'Zurück zum Hauptmenü …', buttons: [{ label: 'Hauptmenü', onClick: reloadToMenu }] });
     setTimeout(reloadToMenu, 3000);
-  });
+  }, () => settings.figur);
   enterPlay();
 }
 
@@ -405,5 +445,6 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     get quality() { return quality; },
     get lastEffect() { return game?.lastEffect ?? ''; },
     setQuality(q: QualityLevel) { settings = { ...settings, quality: q }; applyQuality(q); },
+    setFigure(id: string) { settings = { ...settings, figur: id }; void saveSettings(settings); },
   };
 }
