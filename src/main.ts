@@ -1,8 +1,7 @@
-import * as THREE from 'three';
 import { createRenderer, createBaseScene } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
-import { Player } from './engine/player';
+import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
 
@@ -19,8 +18,9 @@ const level = await buildLevel(buildGrayboxMap(), physics);
 scene.add(level.scene);
 
 const input = new InputManager({ target: window, doc: document });
-const player = new Player(physics, level.data.playerStarts[0]);
-player.yaw = Math.PI / 2; // Blick die Straße entlang
+const game = new Game(scene, camera, level, physics, input, { players: 1 });
+const player = game.local.player;
+scene.add(camera); // Waffe hängt an der Kamera
 
 // --- Pause (Einzelspieler) -------------------------------------------------
 let paused = true;
@@ -46,7 +46,6 @@ input.onControllerLost(() => {
 });
 
 // --- Spielschleife ---------------------------------------------------------
-const eye = new THREE.Vector3();
 let last = performance.now();
 let lastFpsUpdate = 0;
 
@@ -60,14 +59,9 @@ function frame(now: number) {
     else pause('Pausiert – klicken zum Weiterspielen  ·  Controller: Start');
   }
 
-  if (!paused) {
-    player.update(dt, input);
-    physics.step(dt);
-  }
-
-  player.eye(eye);
-  camera.position.copy(eye);
-  camera.rotation.set(player.pitch, player.yaw, 0);
+  if (!paused) game.update(dt);
+  else game.updateView(0);
+  if (game.gameOver && !paused) pause(`Spiel vorbei – Runde ${game.rounds.round}. Neu laden zum Neustart.`);
 
   renderer.render(scene, camera);
   if (now - lastFpsUpdate > 250) {
@@ -79,5 +73,5 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  (window as unknown as { __game: unknown }).__game = { renderer, scene, camera, physics, input, player, level };
+  (window as unknown as { __game: unknown }).__game = { renderer, scene, camera, physics, input, player, level, game };
 }

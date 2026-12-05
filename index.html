@@ -20,12 +20,23 @@
         background: rgba(10,8,16,.7); padding: 14px 20px; border-radius: 8px;
         pointer-events: none; max-width: 80vw;
       }
+      #treffermarker {
+        position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%) rotate(45deg);
+        z-index: 15; pointer-events: none;
+        background:
+          linear-gradient(#fff, #fff) center top / 2px 7px no-repeat,
+          linear-gradient(#fff, #fff) center bottom / 2px 7px no-repeat,
+          linear-gradient(#fff, #fff) left center / 7px 2px no-repeat,
+          linear-gradient(#fff, #fff) right center / 7px 2px no-repeat;
+      }
+      #treffermarker.kill { filter: drop-shadow(0 0 2px #f33) sepia(1) saturate(8) hue-rotate(-30deg); }
     </style>
   </head>
   <body>
     <canvas id="spiel"></canvas>
     <div id="fps">– FPS</div>
     <div id="hinweis" hidden></div>
+    <div id="treffermarker" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

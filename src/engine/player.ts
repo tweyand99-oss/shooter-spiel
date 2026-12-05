@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { InputManager } from './input';
+import type { PlayerInput } from '../logic/input-map';
 import { GRAVITY, type PhysicsWorld } from './physics';
 import type { Vec3 } from '../logic/vec3';
 
@@ -63,7 +63,7 @@ export class Player {
 
   get dead(): boolean { return this.health <= 0; }
 
-  update(dt: number, input: InputManager): void {
+  update(dt: number, input: PlayerInput): void {
     this.clock += dt;
     if (this.dead) return;
 

@@ -1,4 +1,4 @@
-import { ACTIONS, DEFAULT_BINDINGS, applyDeadzone, type Action } from '../logic/input-map';
+import { ACTIONS, DEFAULT_BINDINGS, applyDeadzone, type Action, type PlayerInput } from '../logic/input-map';
 
 type Bindings = typeof DEFAULT_BINDINGS;
 
@@ -19,7 +19,7 @@ export interface InputOptions {
 const TRIGGER_THRESHOLD = 0.5;
 
 /** Fasst Maus/Tastatur und Controller zu Aktionen zusammen. update() einmal pro Frame aufrufen. */
-export class InputManager {
+export class InputManager implements PlayerInput {
   device: 'maus' | 'controller' = 'maus';
   bindings: Bindings;
   sensMouse: number;

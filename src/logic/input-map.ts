@@ -60,3 +60,12 @@ export function aimAssistPull(aimDir: Vec3, targets: Vec3[], maxAngleDeg = 6, st
     z: aim.z + (best.z - aim.z) * k,
   });
 }
+
+/** Was eine Spielfigur pro Frame an Eingabe braucht (lokal: InputManager, im Koop: Gast-Eingaben). */
+export interface PlayerInput {
+  isDown(a: Action): boolean;
+  pressed(a: Action): boolean;
+  look(): [number, number];
+  move(): [number, number];
+  readonly device: 'maus' | 'controller';
+}
