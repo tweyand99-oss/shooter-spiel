@@ -82,6 +82,54 @@ export function applyAtmosphere(scene: THREE.Scene, type: string) {
   }
 }
 
+/** Dauer des Stimmungswechsels in Sekunden [C]. */
+export const ATMOSPHERE_FADE_SEC = 8;
+
+/** Blendet Nebel und Himmel weich zwischen den Rundenarten über. */
+export class AtmosphereFader {
+  private from = { fog: 0, horizon: new THREE.Color(), top: new THREE.Color() };
+  private to = { fog: MOOD.normal.fog as number, horizon: new THREE.Color(MOOD.normal.horizon), top: new THREE.Color(MOOD.normal.top) };
+  private t = 1;
+  private type = 'normal';
+
+  constructor(private readonly scene: THREE.Scene) {}
+
+  private get fog() { return this.scene.fog as THREE.FogExp2; }
+  private get sky() {
+    const sky = this.scene.getObjectByName('himmel') as THREE.Mesh | undefined;
+    return sky?.material as THREE.ShaderMaterial | undefined;
+  }
+
+  /** Neues Ziel; der Übergang startet beim aktuellen Zustand (auch mitten in einem Übergang). */
+  set(type: string) {
+    if (type === this.type) return;
+    this.type = type;
+    const m = type === 'nebel' ? MOOD.nebel : type === 'blutmond' ? MOOD.blutmond : MOOD.normal;
+    const sky = this.sky;
+    this.from.fog = this.fog.density;
+    this.from.horizon.copy(this.fog.color);
+    if (sky) this.from.top.copy(sky.uniforms.top.value as THREE.Color);
+    this.to.fog = m.fog;
+    this.to.horizon.setHex(m.horizon);
+    this.to.top.setHex(m.top);
+    this.t = 0;
+  }
+
+  update(dt: number) {
+    if (this.t >= 1) return;
+    this.t = Math.min(1, this.t + dt / ATMOSPHERE_FADE_SEC);
+    const k = this.t * this.t * (3 - 2 * this.t); // weich an- und auslaufen
+    const fog = this.fog;
+    fog.density = this.t >= 1 ? this.to.fog : this.from.fog + (this.to.fog - this.from.fog) * k;
+    fog.color.lerpColors(this.from.horizon, this.to.horizon, k);
+    const sky = this.sky;
+    if (sky) {
+      (sky.uniforms.bottom.value as THREE.Color).copy(fog.color);
+      (sky.uniforms.top.value as THREE.Color).lerpColors(this.from.top, this.to.top, k);
+    }
+  }
+}
+
 /** Grundszene: Boden, Himmel-Farbverlauf, schwacher Nebel, Licht. */
 export function createBaseScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; ground: THREE.Mesh } {
   const scene = new THREE.Scene();

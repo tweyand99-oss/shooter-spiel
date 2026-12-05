@@ -1,4 +1,4 @@
-import { createRenderer, createBaseScene, applyAtmosphere } from './engine/renderer';
+import { createRenderer, createBaseScene, AtmosphereFader } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
 import { Game } from './engine/game';
@@ -340,12 +340,10 @@ setInterval(() => {
 
 let last = performance.now();
 let lastFpsUpdate = 0;
-let atmosphere = '';
-function updateAtmosphere() {
-  const type = game ? game.rounds.type : 'normal';
-  if (type === atmosphere) return;
-  atmosphere = type;
-  applyAtmosphere(scene, type);
+const atmosphere = new AtmosphereFader(scene);
+function updateAtmosphere(dt: number) {
+  atmosphere.set(game ? game.rounds.type : 'normal');
+  atmosphere.update(dt);
 }
 
 function frame(now: number) {
@@ -353,7 +351,7 @@ function frame(now: number) {
   last = now;
   input.update(dt);
   if (menu.isOpen) menu.updateGamepad(input.gamepad, dt);
-  updateAtmosphere();
+  updateAtmosphere(dt);
 
   if (game) {
     guestHook?.onFrame();
