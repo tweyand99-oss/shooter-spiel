@@ -13,6 +13,8 @@ import { Player } from './player';
 import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { HazardView } from './hazard-view';
 import { ZOMBIE_STATS, pickKind, type ZombieKind } from '../logic/zombie-types';
+import { DropManager } from '../logic/drops';
+import type { RoundType } from '../logic/special-rounds';
 import { WeaponView } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
@@ -30,7 +32,7 @@ export type GameEvent =
   | { kind: 'kauf'; player: number; what: string }
   | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number }
   | { kind: 'stoss'; player: number; dx: number; dz: number }
-  | { kind: 'runde'; round: number }
+  | { kind: 'runde'; round: number; type: RoundType }
   | { kind: 'nachladen'; player: number }
   | { kind: 'spielEnde'; round: number }
   | { kind: 'schrei'; x: number; z: number }
@@ -119,6 +121,8 @@ export class Game {
   private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
   private readonly hazardView: HazardView;
+  /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
+  readonly drops = new DropManager();
 
   constructor(
     scene: THREE.Scene,
@@ -598,7 +602,7 @@ export class Game {
     const living = this.slots.filter((s) => s.connected && !s.player.dead).map((s) => s.player.position);
     const r = this.rounds.round;
     const alive = this.zombies.list.filter((z) => z.state !== 'tot');
-    const kind = forced ?? pickKind(r, Math.random, alive.filter((z) => z.kind !== 'normal').length, alive.length);
+    const kind = forced ?? (this.rounds.type === 'hunde' ? 'hund' : null) ?? pickKind(r, Math.random, alive.filter((z) => z.kind !== 'normal').length, alive.length);
     const health = zombieHealth(r) * ZOMBIE_STATS[kind].hpFactor;
     const farFrom = <T,>(list: T[], get: (t: T) => Vec3) => {
       const far = list.filter((t) => living.every((p) => Math.hypot(p.x - get(t).x, p.z - get(t).z) > 8));
@@ -609,9 +613,13 @@ export class Game {
       const g = farFrom(this.level.data.gullies, (v) => v);
       return this.zombies.spawn(g, health, zombieSpeed(r), undefined, undefined, 'kriecher');
     }
-    const spawns = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
-    if (spawns.length === 0) return null;
+    const open = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
+    if (open.length === 0) return null;
+    // Hunde kommen nur von der Straße (Spawns ohne Fenster in der Nähe) und jagen direkt
+    const street = open.filter((sp) => this.barricadeSpots.every((b) => Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z) >= 12));
+    const spawns = kind === 'hund' && street.length > 0 ? street : open;
     const sp = farFrom(spawns, (s) => s.pos);
+    if (kind === 'hund') return this.zombies.spawn(sp.pos, health, zombieSpeed(r), undefined, undefined, 'hund');
     // Spawn hinter einem Fenster? Dann muss er durch die nächste Barrikade.
     let via: BarricadeSpot | undefined;
     let best = 12;
@@ -624,9 +632,13 @@ export class Game {
     return this.zombies.spawn(sp.pos, k === kind ? health : zombieHealth(r), zombieSpeed(r), via, undefined, k);
   }
 
-  private onZombieKilled(_z: Zombie, by: number, zone: HitZone) {
+  private onZombieKilled(z: Zombie, by: number, zone: HitZone) {
     if (this.role === 'gast') return;
     this.rounds.onZombieKilled();
+    // Letzter Hund der Hunderunde: volle Munition
+    if (z.kind === 'hund' && this.rounds.type === 'hunde' && this.rounds.remaining === 0) {
+      this.drops.spawn('munition', { x: z.position.x, y: 0, z: z.position.z });
+    }
     const slot = this.slots[by];
     if (slot) {
       if (this.meleeKill) slot.wallet.earn('nahkampfKill');
@@ -647,7 +659,7 @@ export class Game {
         s.player.teleport(start.x, start.y, start.z);
       }
     }
-    this.emit({ kind: 'runde', round });
+    this.emit({ kind: 'runde', round, type: this.rounds.type });
   }
 
   // --- Lava --------------------------------------------------------------

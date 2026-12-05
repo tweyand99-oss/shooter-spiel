@@ -22,6 +22,9 @@ export const ATTACK = {
   tearSec: 1.5,
 } as const;
 export const MAX_ZOMBIES = 24;
+/** Mutanten-Hund [C]. */
+export const DOG = { bite: 25, range: 1.1, cooldownSec: 0.8 } as const;
+export type AttackKind = 'schlag' | 'tritt' | 'brettHieb' | 'biss';
 /** Sonder-Zombies [C]. */
 export const SPECIAL = {
   screamRange: 15,
@@ -100,7 +103,7 @@ export class ZombieSystem {
   private nextId = 1;
   private frame = 0;
   private killCbs: KillCallback[] = [];
-  private attackCbs: ((z: Zombie, player: Player, kind: 'schlag' | 'tritt' | 'brettHieb', dmg: number) => void)[] = [];
+  private attackCbs: ((z: Zombie, player: Player, kind: AttackKind, dmg: number) => void)[] = [];
   private tearCbs: ((spot: BarricadeSpot) => void)[] = [];
   private screamCbs: ((z: Zombie) => void)[] = [];
   private armorCbs: ((z: Zombie, part: 'helm' | 'weste') => void)[] = [];
@@ -120,7 +123,7 @@ export class ZombieSystem {
   }
 
   onKilled(cb: KillCallback) { this.killCbs.push(cb); }
-  onAttack(cb: (z: Zombie, player: Player, kind: 'schlag' | 'tritt' | 'brettHieb', dmg: number) => void) { this.attackCbs.push(cb); }
+  onAttack(cb: (z: Zombie, player: Player, kind: AttackKind, dmg: number) => void) { this.attackCbs.push(cb); }
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
   /** Kreischer hat geschrien. */
   onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
@@ -357,6 +360,12 @@ export class ZombieSystem {
           // nur wenn er draußen steht (Seite gegenüber dem Hausinneren)
           const outside = (pos.x - b.pos.x) * (b.inside.x - b.pos.x) + (pos.z - b.pos.z) * (b.inside.z - b.pos.z) < 0;
           if (outside && !b.barricade.isOpen && flat(pos, b.pos) < 0.9) {
+            if (z.kind === 'hund') {
+              // Hunde reißen keine Bretter ab: warten und später neu suchen
+              z.agent?.resetMoveTarget();
+              z.retargetTimer = 1;
+              return;
+            }
             z.target = b;
             z.state = 'reisst';
             z.tearTimer = 0;
@@ -365,13 +374,14 @@ export class ZombieSystem {
           }
         }
         z.retargetTimer -= dt;
-        if (nearest.dist <= ATTACK.range * 0.8) {
+        const range = z.kind === 'hund' ? DOG.range : ATTACK.range;
+        if (nearest.dist <= range * 0.8) {
           z.agent?.resetMoveTarget();
         } else if (z.retargetTimer <= 0) {
           z.agent?.requestMoveTarget(nearest.player.position);
           z.retargetTimer = 0.25;
         }
-        if (nearest.dist <= ATTACK.range) {
+        if (nearest.dist <= range) {
           this.face(z, nearest.player.position);
           this.tryAttack(z, nearest.player);
         }
@@ -382,8 +392,14 @@ export class ZombieSystem {
 
   private tryAttack(z: Zombie, player: Player) {
     if (z.attackCooldown > 0 || player.dead) return;
+    if (z.kind === 'hund') {
+      z.attackCooldown = DOG.cooldownSec;
+      player.takeDamage(DOG.bite);
+      this.attackCbs.forEach((cb) => cb(z, player, 'biss', DOG.bite));
+      return;
+    }
     z.attackCooldown = ATTACK.cooldownSec;
-    let kind: 'schlag' | 'tritt' | 'brettHieb';
+    let kind: AttackKind;
     if (z.carryingBoard && Math.random() < 0.6) kind = 'brettHieb';
     else kind = Math.random() < 0.65 || z.crawling ? 'schlag' : 'tritt';
     const dmg = kind === 'brettHieb' ? ATTACK.brettHieb : kind === 'tritt' ? ATTACK.tritt : ATTACK.schlag;
@@ -410,6 +426,12 @@ export class ZombieSystem {
     const bl = z.visual.limbs.bein_l, br = z.visual.limbs.bein_r;
     if (bl) bl.rotation.x = swing;
     if (br) br.rotation.x = -swing;
+    if (z.kind === 'hund') {
+      // Vorderbeine gegengleich zu den Hinterbeinen
+      z.visual.limbs.arm_l.rotation.x = -swing;
+      z.visual.limbs.arm_r.rotation.x = swing;
+      return;
+    }
     const ar = z.visual.limbs.arm_r;
     ar.rotation.x += (-1.2 + (z.state === 'reisst' ? Math.sin(z.walkPhase * 2) * 0.5 : 0) - ar.rotation.x) * Math.min(1, dt * 6);
     // Kriechen: Körper flach legen
