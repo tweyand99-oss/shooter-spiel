@@ -125,6 +125,7 @@ export function buildGrayboxMap(): THREE.Group {
     lava.scale.set(r, 1, r);
     root.add(lava);
     const glow = new THREE.PointLight(0xff5a14, 6, r * 5, 2);
+    glow.userData.lavaLight = true;
     glow.name = `deko_glut_${i}`;
     glow.position.set(x, 0.6, z);
     root.add(glow);

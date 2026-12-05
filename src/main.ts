@@ -58,6 +58,8 @@ function applyQuality(q: QualityLevel) {
     game.maxDecals = p.maxDecals;
     game.zombies.lowQuality = q === 'niedrig';
   }
+  // Lava-Punktlichter kosten viel; auf „niedrig“ leuchtet nur das Material
+  scene.traverse((o) => { if (o.userData.lavaLight) o.visible = q !== 'niedrig'; });
 }
 applyQuality(quality);
 
@@ -91,6 +93,7 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
   g.aimAssist = settings.aimAssist;
   g.zombies.lowQuality = quality === 'niedrig';
+  applyQuality(quality);
   g.onEvent((e) => {
     audio.onGameEvent(e, g.localIndex);
     if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
@@ -379,5 +382,6 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     get level() { return game?.level; },
     get net() { return net; },
     get quality() { return quality; },
+    setQuality(q: QualityLevel) { settings = { ...settings, quality: q }; applyQuality(q); },
   };
 }

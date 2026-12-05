@@ -5,6 +5,8 @@ import type { ZombieSpeed } from '../logic/rounds';
 import type { Barricade } from '../logic/barricade';
 import type { Vec3 } from '../logic/vec3';
 import type { Player } from './player';
+import { ZombieRenderer, type ZombiePart, type ZombieVisual } from './zombie-renderer';
+import type { ZombieKind } from '../logic/zombie-types';
 
 /** Geschwindigkeiten in m/s [C]. */
 export const ZOMBIE_SPEED: Record<ZombieSpeed, number> = { gehen: 1.8, laufen: 3.2, rennen: 4.8 };
@@ -19,8 +21,7 @@ export const ATTACK = {
 } as const;
 export const MAX_ZOMBIES = 24;
 
-export type ZombiePart = 'kopf' | 'koerper' | 'arm_l' | 'arm_r' | 'bein_l' | 'bein_r';
-const PART_ZONE: Record<ZombiePart, HitZone> = { kopf: 'kopf', koerper: 'koerper', arm_l: 'glied', arm_r: 'glied', bein_l: 'glied', bein_r: 'glied' };
+export type { ZombiePart } from './zombie-renderer';
 
 type State = 'zumFenster' | 'reisst' | 'durch' | 'jagt' | 'tot';
 
@@ -42,6 +43,8 @@ export class Zombie {
   target?: BarricadeSpot;
   readonly mesh: THREE.Group;
   readonly parts: THREE.Mesh[] = [];
+  kind: ZombieKind = 'normal';
+  visual!: ZombieVisual;
   agent: CrowdAgent | null;
   speed: number;
   attackCooldown = 0;
@@ -68,66 +71,6 @@ export class Zombie {
   }
 }
 
-// gemeinsame Geometrien/Materialien für alle Platzhalter-Zombies
-const MAT = {
-  haut: new THREE.MeshLambertMaterial({ color: 0x6f7d5a }),
-  kleidung: new THREE.MeshLambertMaterial({ color: 0x3b3428 }),
-  wunde: new THREE.MeshLambertMaterial({ color: 0x5c1010 }),
-  brett: new THREE.MeshLambertMaterial({ color: 0x8a6a42 }),
-};
-const GEO = {
-  kopf: new THREE.SphereGeometry(0.15, 10, 8),
-  koerper: new THREE.BoxGeometry(0.5, 0.7, 0.3),
-  arm: new THREE.BoxGeometry(0.12, 0.6, 0.12),
-  bein: new THREE.BoxGeometry(0.16, 0.8, 0.16),
-  wunde: new THREE.BoxGeometry(0.2, 0.15, 0.02),
-  brett: new THREE.BoxGeometry(0.1, 0.9, 0.03),
-};
-
-function buildZombieMesh(id: number): { group: THREE.Group; parts: THREE.Mesh[] } {
-  const g = new THREE.Group();
-  g.name = `zombie_${id}`;
-  g.rotation.order = 'YXZ'; // erst drehen, dann (beim Kriechen/Sterben) kippen
-  const parts: THREE.Mesh[] = [];
-  const add = (part: ZombiePart, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, pivotY = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.userData = { zombieId: id, zone: PART_ZONE[part], part };
-    m.castShadow = true;
-    if (pivotY) {
-      // Glieder um das Gelenk drehen
-      const pivot = new THREE.Group();
-      pivot.position.set(x, pivotY, z);
-      m.position.set(0, y - pivotY, 0);
-      pivot.add(m);
-      pivot.name = part;
-      g.add(pivot);
-    } else {
-      m.position.set(x, y, z);
-      g.add(m);
-    }
-    parts.push(m);
-    return m;
-  };
-  add('bein_l', GEO.bein, MAT.kleidung, -0.12, 0.4, 0, 0.8);
-  add('bein_r', GEO.bein, MAT.kleidung, 0.12, 0.4, 0, 0.8);
-  const body = add('koerper', GEO.koerper, MAT.kleidung, 0, 1.15, 0);
-  add('kopf', GEO.kopf, MAT.haut, 0, 1.65, 0.03);
-  add('arm_l', GEO.arm, MAT.haut, -0.33, 1.2, 0, 1.45);
-  add('arm_r', GEO.arm, MAT.haut, 0.33, 1.2, 0, 1.45);
-  const wound = new THREE.Mesh(GEO.wunde, MAT.wunde);
-  wound.position.set(0.08, 0.1, -0.16);
-  body.add(wound);
-  const board = new THREE.Mesh(GEO.brett, MAT.brett);
-  board.name = 'brett';
-  board.position.set(0.05, -0.35, -0.12);
-  board.visible = false;
-  g.getObjectByName('arm_r')!.add(board);
-  // Arme nach vorn gestreckt
-  (g.getObjectByName('arm_l') as THREE.Object3D).rotation.x = -1.2;
-  (g.getObjectByName('arm_r') as THREE.Object3D).rotation.x = -1.2;
-  return { group: g, parts };
-}
-
 export type KillCallback = (z: Zombie, byPlayer: number, zone: HitZone) => void;
 
 /** Zombies: Spawnen, Wegfindung (Crowd im Navmesh), Barrikaden, Angriffe, Treffer, Kriechen. */
@@ -137,6 +80,8 @@ export class ZombieSystem {
   readonly hitMeshes: THREE.Mesh[] = [];
   /** Niedrige Grafikstufe: entfernte Zombies nur jeden 2. Frame. */
   lowQuality = false;
+  /** Zeichnet alle Zombies gebündelt (Instancing). */
+  readonly renderer: ZombieRenderer;
   private readonly crowd: Crowd | null;
   private nextId = 1;
   private frame = 0;
@@ -145,11 +90,12 @@ export class ZombieSystem {
   private tearCbs: ((spot: BarricadeSpot) => void)[] = [];
 
   constructor(
-    private readonly scene: THREE.Object3D,
+    scene: THREE.Object3D,
     navMesh: NavMesh | null,
     private readonly navQuery: NavMeshQuery | null,
     private readonly barricades: BarricadeSpot[],
   ) {
+    this.renderer = new ZombieRenderer(scene, MAX_ZOMBIES + 8);
     this.crowd = navMesh ? new Crowd(navMesh, { maxAgents: MAX_ZOMBIES + 4, maxAgentRadius: 0.4 }) : null;
   }
 
@@ -160,17 +106,17 @@ export class ZombieSystem {
   get aliveCount(): number { return this.list.filter((z) => z.state !== 'tot').length; }
 
   /** Neuen Zombie erzeugen. Mit Barrikade: erst zum Fenster, Bretter abreißen, dann durch. */
-  spawn(at: Vec3, health: number, speed: ZombieSpeed, via?: BarricadeSpot, id?: number): Zombie {
+  spawn(at: Vec3, health: number, speed: ZombieSpeed, via?: BarricadeSpot, id?: number, kind: ZombieKind = 'normal'): Zombie {
     const zid = id ?? this.nextId++;
     if (id !== undefined) this.nextId = Math.max(this.nextId, id + 1);
-    const { group, parts } = buildZombieMesh(zid);
+    const visual = this.renderer.add(zid, kind);
+    const group = visual.root, parts = visual.parts;
     let pos = at;
     if (this.navQuery) {
       const near = this.navQuery.findClosestPoint(at);
       if (near.success) pos = near.point;
     }
     group.position.set(pos.x, pos.y, pos.z);
-    this.scene.add(group);
     const mps = ZOMBIE_SPEED[speed];
     const agent = this.crowd
       ? this.crowd.addAgent(pos, {
@@ -179,6 +125,8 @@ export class ZombieSystem {
         })
       : null;
     const z = new Zombie(zid, health, mps, group, agent, via ? 'zumFenster' : 'jagt');
+    z.kind = kind;
+    z.visual = visual;
     z.parts.push(...parts);
     this.hitMeshes.push(...parts);
     if (via) {
@@ -214,9 +162,9 @@ export class ZombieSystem {
     z.crawling = true;
     z.speed /= 2;
     if (z.agent) z.agent.maxSpeed = z.speed;
-    const pivot = z.mesh.getObjectByName(leg);
+    const pivot = z.visual.limbs[leg];
     if (pivot) {
-      pivot.visible = false;
+      z.visual.hideLimb(leg);
       pivot.traverse((o) => { const i = this.hitMeshes.indexOf(o as THREE.Mesh); if (i >= 0) this.hitMeshes.splice(i, 1); });
     }
   }
@@ -236,7 +184,7 @@ export class ZombieSystem {
   /** Sofort entfernen (Rundenwechsel, Koop-Gast). */
   remove(z: Zombie) {
     if (z.state !== 'tot') this.kill(z, -1, 'koerper');
-    z.mesh.removeFromParent();
+    this.renderer.remove(z.id);
     const i = this.list.indexOf(z);
     if (i >= 0) this.list.splice(i, 1);
   }
@@ -273,6 +221,7 @@ export class ZombieSystem {
       if (!z.frozen && !z.puppetTarget) this.think(z, step, nearest);
       this.animate(z, step);
     }
+    this.renderer.update();
   }
 
   private nearestPlayer(z: Zombie, players: Player[]): { player: Player; dist: number } | null {
@@ -312,7 +261,7 @@ export class ZombieSystem {
           z.tearTimer = 0;
           if (t.barricade.tearOff()) {
             z.carryingBoard = true;
-            (z.mesh.getObjectByName('brett') as THREE.Object3D).visible = true;
+            z.visual.setBoard(true);
             this.tearCbs.forEach((cb) => cb(t));
           }
         }
@@ -368,11 +317,11 @@ export class ZombieSystem {
     const dmg = kind === 'brettHieb' ? ATTACK.brettHieb : kind === 'tritt' ? ATTACK.tritt : ATTACK.schlag;
     if (kind === 'brettHieb') {
       z.carryingBoard = false;
-      (z.mesh.getObjectByName('brett') as THREE.Object3D).visible = false;
+      z.visual.setBoard(false);
     }
     player.takeDamage(dmg);
     if (kind === 'tritt') player.push(player.position.x - z.position.x, player.position.z - z.position.z, ATTACK.trittPushSpeed);
-    (z.mesh.getObjectByName('arm_r') as THREE.Object3D).rotation.x = -2.2; // Ausholbewegung
+    z.visual.limbs.arm_r.rotation.x = -2.2; // Ausholbewegung
     this.attackCbs.forEach((cb) => cb(z, player, kind, dmg));
   }
 
@@ -386,10 +335,10 @@ export class ZombieSystem {
     if (v && speed > 0.2 && z.state !== 'reisst') z.mesh.rotation.y = Math.atan2(v.x, v.z);
     z.walkPhase += dt * (2 + speed * 2.5);
     const swing = Math.sin(z.walkPhase) * Math.min(1, speed / 2) * 0.6;
-    const bl = z.mesh.getObjectByName('bein_l'), br = z.mesh.getObjectByName('bein_r');
+    const bl = z.visual.limbs.bein_l, br = z.visual.limbs.bein_r;
     if (bl) bl.rotation.x = swing;
     if (br) br.rotation.x = -swing;
-    const ar = z.mesh.getObjectByName('arm_r') as THREE.Object3D;
+    const ar = z.visual.limbs.arm_r;
     ar.rotation.x += (-1.2 + (z.state === 'reisst' ? Math.sin(z.walkPhase * 2) * 0.5 : 0) - ar.rotation.x) * Math.min(1, dt * 6);
     // Kriechen: Körper flach legen
     const targetTilt = z.crawling ? 1.35 : 0;
