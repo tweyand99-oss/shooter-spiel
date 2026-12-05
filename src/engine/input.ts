@@ -27,6 +27,10 @@ export class InputManager implements PlayerInput {
   invertY: boolean;
 
   private keys = new Set<string>();
+  /** Seit dem letzten Bild gedrückt (auch wenn schon wieder losgelassen) – kurze Tipper gehen so nicht verloren. */
+  private tapped = new Set<string>();
+  /** Ohne Maus-Fixierung trotzdem mit der Maus umsehen (z. B. wenn das Fenster das Einfangen verbietet). */
+  lookWithoutLock = false;
   private mouseDX = 0;
   private mouseDY = 0;
   private wheelPulse = false;
@@ -59,15 +63,16 @@ export class InputManager implements PlayerInput {
     t.addEventListener('keydown', (e) => {
       const ke = e as KeyboardEvent;
       this.keys.add(ke.code);
+      this.tapped.add(ke.code);
       this.device = 'maus';
       if (ke.code === 'Space' || ke.code === 'Tab') ke.preventDefault?.();
     });
     t.addEventListener('keyup', (e) => this.keys.delete((e as KeyboardEvent).code));
-    t.addEventListener('mousedown', (e) => { this.keys.add(`Mouse${(e as MouseEvent).button}`); this.device = 'maus'; });
+    t.addEventListener('mousedown', (e) => { const c = `Mouse${(e as MouseEvent).button}`; this.keys.add(c); this.tapped.add(c); this.device = 'maus'; });
     t.addEventListener('mouseup', (e) => this.keys.delete(`Mouse${(e as MouseEvent).button}`));
     t.addEventListener('mousemove', (e) => {
       const me = e as MouseEvent;
-      if (this.doc && !this.doc.pointerLockElement) return; // nur mit eingefangener Maus drehen
+      if (this.doc && !this.doc.pointerLockElement && !this.lookWithoutLock) return; // sonst nur mit eingefangener Maus drehen
       this.mouseDX += me.movementX ?? 0;
       this.mouseDY += me.movementY ?? 0;
       if (me.movementX || me.movementY) this.device = 'maus';
@@ -112,12 +117,14 @@ export class InputManager implements PlayerInput {
     }
     for (const i of [...this.padSuppressed]) if (!btnDown(i)) this.padSuppressed.delete(i);
     for (const a of ACTIONS) {
-      let isDown = this.keys.has(this.bindings.keyboard[a]);
+      const code = this.bindings.keyboard[a];
+      let isDown = this.keys.has(code) || this.tapped.has(code);
       const gi = this.bindings.gamepad[a];
       if (btnDown(gi) && !this.padSuppressed.has(gi)) { isDown = true; padActive = true; }
       if (isDown) this.down.add(a);
     }
     if (this.wheelPulse) { this.down.add('waffeWechseln'); this.wheelPulse = false; }
+    this.tapped.clear();
 
     // Bewegung
     const kx = (this.keys.has(this.bindings.keyboard.rechts) ? 1 : 0) - (this.keys.has(this.bindings.keyboard.links) ? 1 : 0);
@@ -159,6 +166,7 @@ export class InputManager implements PlayerInput {
   /** Alles loslassen (z. B. nach Alt+Tab, wenn keyup-Ereignisse verloren gingen). */
   releaseAll() {
     this.keys.clear();
+    this.tapped.clear();
     this.down.clear();
     this.prevDown.clear();
     this.mouseDX = 0;

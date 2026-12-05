@@ -135,3 +135,31 @@ test('Prüfung #11: nach releaseAll zählt ein noch gehaltener Controller-Knopf 
   input.update(1 / 60);
   expect(input.pressed('springen')).toBe(true);
 });
+
+test('Spieltest: kurzer Tastendruck zwischen zwei Bildern geht nicht verloren', () => {
+  const win = new EventTarget();
+  const input = new InputManager({ target: win, getGamepads: () => [] });
+  input.update(1 / 60);
+  win.dispatchEvent(ev('keydown', { code: 'Escape' }));
+  win.dispatchEvent(ev('keyup', { code: 'Escape' }));
+  win.dispatchEvent(ev('mousedown', { button: 0 }));
+  win.dispatchEvent(ev('mouseup', { button: 0 }));
+  input.update(1 / 60);
+  expect(input.pressed('pause')).toBe(true);
+  expect(input.pressed('schiessen')).toBe(true);
+  input.update(1 / 60);
+  expect(input.pressed('pause')).toBe(false);
+});
+
+test('Spieltest: ohne Maus-Fixierung dreht die Maus trotzdem, wenn lookWithoutLock an ist', () => {
+  const win = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown });
+  const input = new InputManager({ target: win, doc, getGamepads: () => [] });
+  win.dispatchEvent(ev('mousemove', { movementX: 50, movementY: 0 }));
+  input.update(1 / 60);
+  expect(input.look()[0]).toBe(0); // Standard: nur mit Fixierung
+  input.lookWithoutLock = true;
+  win.dispatchEvent(ev('mousemove', { movementX: 50, movementY: 0 }));
+  input.update(1 / 60);
+  expect(input.look()[0]).toBeGreaterThan(0);
+});

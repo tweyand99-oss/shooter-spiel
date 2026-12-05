@@ -101,11 +101,37 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   return g;
 }
 
+// Manche Fenster (z. B. der Browser in der Claude-App) verbieten das Einfangen der Maus.
+// Dann wird mit freier Maus umgesehen.
+let lockHintShown = false;
+function lockUnavailable() {
+  if (input.lookWithoutLock) return;
+  input.lookWithoutLock = true;
+  canvas.style.cursor = 'none';
+  if (!lockHintShown && game) {
+    lockHintShown = true;
+    hud.toast('Die Maus kann in diesem Fenster nicht eingefangen werden. Im Chrome- oder Edge-Fenster spielt es sich besser.', 6);
+  }
+}
+const policy = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
+if (policy && !policy.allowsFeature('pointer-lock')) lockUnavailable();
+document.addEventListener('pointerlockerror', lockUnavailable);
+
 function lockPointer() {
-  try { void canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* nicht überall erlaubt */ }
+  if (input.lookWithoutLock) return;
+  try {
+    const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+    if (r && typeof r.catch === 'function') r.catch(lockUnavailable);
+  } catch {
+    lockUnavailable();
+  }
 }
 
 function enterPlay() {
+  if (lockHintShown === false && input.lookWithoutLock && game) {
+    lockHintShown = true;
+    setTimeout(() => hud.toast('Die Maus kann in diesem Fenster nicht eingefangen werden. Im Chrome- oder Edge-Fenster spielt es sich besser.', 6), 300);
+  }
   menu.hide();
   hud.visible = true;
   paused = false;
@@ -261,6 +287,9 @@ function showGameOver() {
     ],
   });
 }
+
+// P öffnet die Pause zusätzlich zu Esc (falls Esc vom Fenster abgefangen wird)
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyP' && game && !menu.isOpen) openPause(); });
 
 input.onFocusLost(() => { if (game && !game.gameOver && !menu.isOpen) openPause(); });
 input.onControllerLost(() => {

@@ -98,3 +98,26 @@ test('Prüfschwerpunkt 3: Controller getrennt → Pause mit Hinweis, wieder ange
   await page.evaluate(() => (window as Any).__setPad([]));
   await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
 });
+
+test('Spieltest: P öffnet die Pause ebenfalls', async ({ page }) => {
+  await page.goto('./?start=solo');
+  await page.waitForFunction(() => !!(window as Any).__game?.game);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyP');
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+});
+
+test('Spieltest: Fenster ohne Maus-Fixierung → Umsehen per Maus geht trotzdem', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestPointerLock = function () { return Promise.reject(new Error('gesperrt')); } as Any;
+  });
+  await page.goto('./?start=solo');
+  await page.waitForFunction(() => !!(window as Any).__game?.game);
+  await page.mouse.click(640, 360);
+  await page.waitForTimeout(300);
+  const y0 = await page.evaluate(() => (window as Any).__game.player.yaw);
+  await page.mouse.move(700, 360); await page.mouse.move(800, 360);
+  await page.waitForTimeout(200);
+  const y1 = await page.evaluate(() => (window as Any).__game.player.yaw);
+  expect(Math.abs(y1 - y0)).toBeGreaterThan(0.05);
+});

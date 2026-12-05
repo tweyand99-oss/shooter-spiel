@@ -34,7 +34,7 @@ Nicht in die Lava treten!
 | Benutzen / Kaufen / Reparieren | E | LB |
 | Waffe wechseln | Q oder Mausrad | Y |
 | Nahkampf | V | R3 (rechten Stick drücken) |
-| Pause | Esc | Start |
+| Pause | Esc oder P | Start |
 
 Im Einzelspieler hält die Pause das Spiel an, im Koop läuft es weiter.
 
