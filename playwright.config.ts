@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: process.env.BASE_URL
     ? undefined
     : {
-        command: 'npx vite build && npx vite preview --port 4173 --strictPort',
+        command: 'npx vite build --mode e2e && npx vite preview --port 4173 --strictPort',
         url: 'http://localhost:4173/shooter-spiel/',
         reuseExistingServer: true,
         timeout: 120_000,

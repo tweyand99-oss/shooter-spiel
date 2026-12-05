@@ -14,11 +14,18 @@
         background: rgba(0,0,0,.45); padding: 4px 6px; border-radius: 4px;
         pointer-events: none;
       }
+      #hinweis {
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
+        font: 600 18px/1.4 system-ui, sans-serif; color: #fff; text-align: center;
+        background: rgba(10,8,16,.7); padding: 14px 20px; border-radius: 8px;
+        pointer-events: none; max-width: 80vw;
+      }
     </style>
   </head>
   <body>
     <canvas id="spiel"></canvas>
     <div id="fps">– FPS</div>
+    <div id="hinweis" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
