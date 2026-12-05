@@ -322,7 +322,15 @@ function simulate(dt: number) {
 setInterval(() => {
   if (!game || (mode !== 'host' && mode !== 'gast')) return;
   const since = performance.now() - lastSimAt;
-  if (since > 150) { input.update(0); simulate(Math.min(since / 1000, 0.1)); }
+  if (since <= 150) return;
+  input.update(0);
+  // die ganze verstrichene Zeit nachrechnen (in Schritten ≤ 0,1 s, höchstens 0,5 s auf einmal)
+  let rest = Math.min(since / 1000, 0.5);
+  while (rest > 1e-6) {
+    const step = Math.min(rest, 0.1);
+    simulate(step);
+    rest -= step;
+  }
 }, 50);
 
 let last = performance.now();

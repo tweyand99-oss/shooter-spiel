@@ -5,6 +5,8 @@ import type { ZombieSpeed } from '../logic/rounds';
 import type { Barricade } from '../logic/barricade';
 import type { Vec3 } from '../logic/vec3';
 import type { Player } from './player';
+import type { PhysicsWorld } from './physics';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { ZombieRenderer, type ZombiePart, type ZombieVisual } from './zombie-renderer';
 import { ZOMBIE_STATS, type ZombieKind } from '../logic/zombie-types';
 import { HazardField } from '../logic/hazards';
@@ -30,6 +32,9 @@ export const BOSS = {
   punch: 60, range: 2, cooldownSec: 1.6,
   stompEverySec: 8, windupSec: 1, stompRadius: 4, stompDamage: 40, stompPush: 8,
 } as const;
+/** Körper-Kapseln, an denen Spieler anstoßen [C]: Radius und Höhe je Art. */
+const BODY: Partial<Record<ZombieKind, { r: number; h: number }>> = { hund: { r: 0.3, h: 0.8 }, boss: { r: 0.7, h: 2.4 } };
+const BODY_DEFAULT = { r: 0.3, h: 1.8 };
 /** Sonder-Zombies [C]. */
 export const SPECIAL = {
   screamRange: 15,
@@ -70,6 +75,8 @@ export class Zombie {
   /** Boss: Zeit bis zum nächsten Stampfer und laufendes Ausholen. */
   stompTimer: number = BOSS.stompEverySec;
   windup = 0;
+  /** Kinematischer Körper, an dem Spieler anstoßen. */
+  body: RAPIER.RigidBody | null = null;
   agent: CrowdAgent | null;
   speed: number;
   attackCooldown = 0;
@@ -117,6 +124,7 @@ export class ZombieSystem {
   private armorCbs: ((z: Zombie, part: 'helm' | 'weste') => void)[] = [];
   private stompCbs: ((z: Zombie, hit: Player[]) => void)[] = [];
   private living: Player[] = [];
+  private physics: PhysicsWorld | null = null;
   /** Säure- und Brandflächen (schaden nur Spielern). */
   readonly hazards = new HazardField();
   /** Aktuelle Runde (für die Panzerung). */
@@ -137,6 +145,32 @@ export class ZombieSystem {
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
   /** Kreischer hat geschrien. */
   onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
+  /** Ab jetzt bekommt jeder Zombie eine Körper-Kapsel, an der Spieler anstoßen. */
+  attachPhysics(physics: PhysicsWorld) { this.physics = physics; }
+
+  private addBody(z: Zombie) {
+    if (!this.physics) return;
+    const R = this.physics.rapier;
+    const b = BODY[z.kind] ?? BODY_DEFAULT;
+    const half = Math.max(0.05, b.h / 2 - b.r);
+    z.body = this.physics.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(z.position.x, z.position.y + b.h / 2, z.position.z));
+    this.physics.world.createCollider(R.ColliderDesc.capsule(half, b.r), z.body);
+    z.body.userData = { zombieId: z.id, h: b.h };
+  }
+
+  private removeBody(z: Zombie) {
+    if (z.body && this.physics) this.physics.world.removeRigidBody(z.body);
+    z.body = null;
+  }
+
+  private syncBody(z: Zombie) {
+    if (!z.body) return;
+    const h = (z.body.userData as { h: number }).h;
+    // Kriechende liegen flach: Kapsel nach unten, damit man über sie hinweg nicht hängen bleibt
+    const y = z.crawling ? z.position.y - h / 2 + 0.35 : z.position.y + h / 2;
+    z.body.setNextKinematicTranslation({ x: z.position.x, y, z: z.position.z });
+  }
+
   /** Schockwelle des Bosses (mit den getroffenen Spielern). */
   onStomp(cb: (z: Zombie, hit: Player[]) => void) { this.stompCbs.push(cb); }
   /** Helm oder Weste eines Gepanzerten ist gebrochen. */
@@ -178,6 +212,7 @@ export class ZombieSystem {
       z.target = via;
       agent?.requestMoveTarget(via.outside);
     }
+    this.addBody(z);
     this.list.push(z);
     return z;
   }
@@ -226,6 +261,7 @@ export class ZombieSystem {
   private kill(z: Zombie, byPlayer: number, zone: HitZone) {
     z.state = 'tot';
     z.hp = 0;
+    this.removeBody(z);
     if (z.kind === 'brocken' && byPlayer >= 0) this.hazards.add('saeure', { x: z.position.x, y: 0, z: z.position.z });
     if (z.agent && this.crowd) this.crowd.removeAgent(z.agent);
     z.agent = null;
@@ -272,6 +308,7 @@ export class ZombieSystem {
         const p = z.agent.position();
         z.mesh.position.set(p.x, p.y, p.z);
       }
+      this.syncBody(z);
       if (step === 0) continue;
 
       z.attackCooldown -= step;

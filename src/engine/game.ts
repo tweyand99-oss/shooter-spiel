@@ -44,6 +44,8 @@ export type GameEvent =
   | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
 export interface Slot {
+  /** Gedränge-Erkennung: seit wann steckt der Spieler fest, und wo. */
+  stuck?: { time: number; x: number; z: number };
   index: number;
   player: Player;
   input: PlayerInput;
@@ -163,6 +165,7 @@ export class Game {
     const sim = this.role !== 'gast';
     this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
+    this.zombies.attachPhysics(physics);
     this.hazardView = new HazardView(scene);
     this.dropsView = new DropsView(scene);
     this.zombies.onScream((z) => {
@@ -273,6 +276,7 @@ export class Game {
         if (ri.hasData && ri.pos && !s.player.dead) s.player.syncRemote(dt, ri.pos[0], ri.pos[1], ri.pos[2], ri.yaw ?? 0, ri.pitch ?? 0, !!ri.crouched);
       } else {
         s.player.update(dt, this.inputOf(s));
+        this.unstick(s, dt);
       }
       if (s.player.dead) continue;
       if (s.index === this.localIndex) this.applyAimAssist(s, dt);
@@ -772,6 +776,36 @@ export class Game {
     }
     this.updateMultipliers();
     this.emit({ kind: 'drop', action: 'genommen', id: d.id, by: by.index, name: DROP_NAMES[d.kind] });
+  }
+
+  /**
+   * Steckt ein Spieler über 1 s im Gedränge fest (will laufen, kommt aber keine 0,05 m voran),
+   * wird er 0,6 m in die freieste Richtung geschoben.
+   */
+  private unstick(s: Slot, dt: number) {
+    const p = s.player.position;
+    const [mx, my] = s.input.move();
+    if (Math.hypot(mx, my) < 0.2 || s.player.dead) { s.stuck = undefined; return; }
+    if (!s.stuck || Math.hypot(p.x - s.stuck.x, p.z - s.stuck.z) >= 0.05) { s.stuck = { time: 0, x: p.x, z: p.z }; return; }
+    s.stuck.time += dt;
+    if (s.stuck.time < 1) return;
+    s.stuck = undefined;
+    const near = this.zombies.list.filter((z) => z.state !== 'tot' && Math.hypot(z.position.x - p.x, z.position.z - p.z) < 3);
+    const R = this.physics.rapier;
+    let best: { x: number; z: number } | null = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const dx = Math.sin(a), dz = Math.cos(a);
+      // Wände in dieser Richtung? (Zombie- und Spieler-Körper zählen nicht)
+      const ray = new R.Ray({ x: p.x, y: p.y + 0.9, z: p.z }, { x: dx, y: 0, z: dz });
+      const wall = this.physics.world.castRay(ray, 1.0, true, R.QueryFilterFlags.EXCLUDE_KINEMATIC);
+      if (wall) continue;
+      const tx = p.x + dx * 0.6, tz = p.z + dz * 0.6;
+      const score = Math.min(9, ...near.map((z) => Math.hypot(z.position.x - tx, z.position.z - tz)));
+      if (score > bestScore) { bestScore = score; best = { x: tx, z: tz }; }
+    }
+    if (best) s.player.teleport(best.x, p.y, best.z);
   }
 
   /** Säure und Brandspuren schaden nur Spielern am Boden. */
