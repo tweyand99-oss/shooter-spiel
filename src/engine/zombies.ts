@@ -25,6 +25,11 @@ export const MAX_ZOMBIES = 24;
 /** Mutanten-Hund [C]. */
 export const DOG = { bite: 25, range: 1.1, cooldownSec: 0.8 } as const;
 export type AttackKind = 'schlag' | 'tritt' | 'brettHieb' | 'biss';
+/** Boss „Schlackenriese“ [C]. */
+export const BOSS = {
+  punch: 60, range: 2, cooldownSec: 1.6,
+  stompEverySec: 8, windupSec: 1, stompRadius: 4, stompDamage: 40, stompPush: 8,
+} as const;
 /** Sonder-Zombies [C]. */
 export const SPECIAL = {
   screamRange: 15,
@@ -62,6 +67,9 @@ export class Zombie {
   screamCooldown = 0;
   trailTimer = 0;
   flashLeft = 0;
+  /** Boss: Zeit bis zum nächsten Stampfer und laufendes Ausholen. */
+  stompTimer: number = BOSS.stompEverySec;
+  windup = 0;
   agent: CrowdAgent | null;
   speed: number;
   attackCooldown = 0;
@@ -107,6 +115,8 @@ export class ZombieSystem {
   private tearCbs: ((spot: BarricadeSpot) => void)[] = [];
   private screamCbs: ((z: Zombie) => void)[] = [];
   private armorCbs: ((z: Zombie, part: 'helm' | 'weste') => void)[] = [];
+  private stompCbs: ((z: Zombie, hit: Player[]) => void)[] = [];
+  private living: Player[] = [];
   /** Säure- und Brandflächen (schaden nur Spielern). */
   readonly hazards = new HazardField();
   /** Aktuelle Runde (für die Panzerung). */
@@ -127,6 +137,8 @@ export class ZombieSystem {
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
   /** Kreischer hat geschrien. */
   onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
+  /** Schockwelle des Bosses (mit den getroffenen Spielern). */
+  onStomp(cb: (z: Zombie, hit: Player[]) => void) { this.stompCbs.push(cb); }
   /** Helm oder Weste eines Gepanzerten ist gebrochen. */
   onArmorBreak(cb: (z: Zombie, part: 'helm' | 'weste') => void) { this.armorCbs.push(cb); }
 
@@ -237,6 +249,7 @@ export class ZombieSystem {
     if (this.crowd) this.crowd.update(Math.min(dt, 0.1));
     this.hazards.update(dt);
     const living = players.filter((p) => !p.dead);
+    this.living = living;
 
     for (const z of [...this.list]) {
       if (z.state === 'tot') {
@@ -292,6 +305,25 @@ export class ZombieSystem {
         this.setHeadTint(z, 0xfff2b0);
         this.screamCbs.forEach((cb) => cb(z));
       }
+    } else if (z.kind === 'boss') {
+      if (z.windup > 0) {
+        z.windup -= dt;
+        if (z.windup <= 0) {
+          z.windup = 0;
+          const hit = this.living.filter((p) => Math.hypot(p.position.x - z.position.x, p.position.z - z.position.z) <= BOSS.stompRadius);
+          for (const p of hit) {
+            p.takeDamage(BOSS.stompDamage);
+            p.push(p.position.x - z.position.x, p.position.z - z.position.z, BOSS.stompPush);
+          }
+          this.stompCbs.forEach((cb) => cb(z, hit));
+        }
+      } else {
+        z.stompTimer -= dt;
+        if (z.stompTimer <= 0) {
+          z.stompTimer = BOSS.stompEverySec;
+          z.windup = BOSS.windupSec;
+        }
+      }
     } else if (z.kind === 'lava') {
       z.trailTimer -= dt;
       if (z.trailTimer <= 0) {
@@ -332,7 +364,13 @@ export class ZombieSystem {
           break;
         }
         z.tearTimer += dt;
-        if (z.tearTimer >= ATTACK.tearSec) {
+        if (z.kind === 'boss' && z.tearTimer >= ATTACK.tearSec) {
+          // reißt die ganze Barrikade in einem Schlag ab
+          z.tearTimer = 0;
+          let torn = false;
+          while (t.barricade.tearOff()) torn = true;
+          if (torn) this.tearCbs.forEach((cb) => cb(t));
+        } else if (z.tearTimer >= ATTACK.tearSec) {
           z.tearTimer = 0;
           if (t.barricade.tearOff()) {
             z.carryingBoard = true;
@@ -374,7 +412,7 @@ export class ZombieSystem {
           }
         }
         z.retargetTimer -= dt;
-        const range = z.kind === 'hund' ? DOG.range : ATTACK.range;
+        const range = z.kind === 'hund' ? DOG.range : z.kind === 'boss' ? BOSS.range : ATTACK.range;
         if (nearest.dist <= range * 0.8) {
           z.agent?.resetMoveTarget();
         } else if (z.retargetTimer <= 0) {
@@ -396,6 +434,15 @@ export class ZombieSystem {
       z.attackCooldown = DOG.cooldownSec;
       player.takeDamage(DOG.bite);
       this.attackCbs.forEach((cb) => cb(z, player, 'biss', DOG.bite));
+      return;
+    }
+    if (z.kind === 'boss') {
+      if (z.windup > 0) return; // holt gerade zum Stampfer aus
+      z.attackCooldown = BOSS.cooldownSec;
+      player.takeDamage(BOSS.punch);
+      player.push(player.position.x - z.position.x, player.position.z - z.position.z, ATTACK.trittPushSpeed);
+      z.visual.limbs.arm_r.rotation.x = -2.2;
+      this.attackCbs.forEach((cb) => cb(z, player, 'schlag', BOSS.punch));
       return;
     }
     z.attackCooldown = ATTACK.cooldownSec;
@@ -434,6 +481,13 @@ export class ZombieSystem {
     }
     const ar = z.visual.limbs.arm_r;
     ar.rotation.x += (-1.2 + (z.state === 'reisst' ? Math.sin(z.walkPhase * 2) * 0.5 : 0) - ar.rotation.x) * Math.min(1, dt * 6);
+    if (z.windup > 0) {
+      // Ausholen zum Stampfer: beide Arme hoch
+      z.visual.limbs.arm_l.rotation.x = -3;
+      ar.rotation.x = -3;
+    } else if (z.kind === 'boss') {
+      z.visual.limbs.arm_l.rotation.x += (-1.2 - z.visual.limbs.arm_l.rotation.x) * Math.min(1, dt * 6);
+    }
     // Kriechen: Körper flach legen
     const targetTilt = z.crawling ? 1.35 : 0;
     z.mesh.rotation.x += (targetTilt - z.mesh.rotation.x) * Math.min(1, dt * 5);

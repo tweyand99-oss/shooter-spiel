@@ -11,6 +11,9 @@ export class Hud {
   private readonly promptEl: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
   private readonly crossEl: HTMLDivElement;
+  private readonly bossEl: HTMLDivElement;
+  private readonly bossName: HTMLDivElement;
+  private readonly bossFill: HTMLElement;
   private toastLeft = 0;
   private flashLeft = 0;
   private lastRound = 0;
@@ -33,7 +36,14 @@ export class Hud {
     this.promptEl = el('div', 'hud-hinweis');
     this.toastEl = el('div', 'hud-meldung');
     this.crossEl = el('div', 'hud-fadenkreuz');
-    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl);
+    this.bossEl = el('div', 'hud-boss');
+    this.bossName = el('div', 'name');
+    const bar = el('div', 'leiste');
+    this.bossFill = document.createElement('i');
+    bar.appendChild(this.bossFill);
+    this.bossEl.append(this.bossName, bar);
+    this.bossEl.hidden = true;
+    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl);
     parent.appendChild(this.root);
     this.visible = false;
   }
@@ -85,6 +95,15 @@ export class Hud {
       this.promptEl.hidden = !s.prompt;
     }
     if (this.changed('dead', String(s.dead))) this.crossEl.hidden = s.dead;
+
+    const boss = s.boss ? `${s.boss.name}|${(s.boss.frac * 100).toFixed(1)}` : '';
+    if (this.changed('boss', boss)) {
+      this.bossEl.hidden = !s.boss;
+      if (s.boss) {
+        this.bossName.textContent = s.boss.name;
+        this.bossFill.style.width = `${(s.boss.frac * 100).toFixed(1)}%`;
+      }
+    }
 
     if (this.toastLeft > 0) {
       this.toastLeft -= dt;

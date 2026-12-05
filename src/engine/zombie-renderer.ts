@@ -53,7 +53,7 @@ export const KIND_SKIN: Record<ZombieKind, number> = {
 };
 /** Größe je Art. */
 export const KIND_SCALE: Record<ZombieKind, number> = {
-  normal: 1, kreischer: 0.95, brocken: 1.25, kriecher: 1, gepanzert: 1.05, lava: 1, hund: 1, boss: 2.2,
+  normal: 1, kreischer: 0.95, brocken: 1.25, kriecher: 1, gepanzert: 1.05, lava: 1, hund: 1, boss: 1.35, // Boss ≈ 2,4 m
 };
 
 const tmpColor = new THREE.Color();

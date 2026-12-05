@@ -36,7 +36,9 @@ export type GameEvent =
   | { kind: 'nachladen'; player: number }
   | { kind: 'spielEnde'; round: number }
   | { kind: 'schrei'; x: number; z: number }
-  | { kind: 'panzer'; part: 'helm' | 'weste' };
+  | { kind: 'panzer'; part: 'helm' | 'weste' }
+  | { kind: 'stampfer'; x: number; z: number }
+  | { kind: 'boss'; round: number };
 
 export interface Slot {
   index: number;
@@ -73,6 +75,8 @@ export interface HudState {
   gameOver: boolean;
   lowHealth: boolean;
   reloadKey: string;
+  /** Lebensleiste des Bosses, solange einer lebt. */
+  boss?: { name: string; frac: number };
 }
 
 const PAD_NAMES: Record<number, string> = {
@@ -159,6 +163,16 @@ export class Game {
       this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
     });
     this.zombies.onArmorBreak((_z, part) => this.emit({ kind: 'panzer', part }));
+    this.zombies.onStomp((z, hit) => {
+      this.emit({ kind: 'stampfer', x: z.position.x, z: z.position.z });
+      for (const p of hit) {
+        const slot = this.slots.find((s) => s.player === p);
+        if (!slot) continue;
+        this.emit({ kind: 'spielerTreffer', player: slot.index, dmg: 40 });
+        if (slot.remote) this.emit({ kind: 'stoss', player: slot.index, dx: p.position.x - z.position.x, dz: p.position.z - z.position.z });
+      }
+    });
+    this.rounds.onBossDue(() => { if (this.role !== 'gast') this.spawnBoss(); });
     this.zombies.onBoardTorn((spot) => {
       this.updateBoards(spot);
       this.emit({ kind: 'brett', id: spot.barricade.id, boards: spot.barricade.boards });
@@ -324,7 +338,13 @@ export class Game {
       gameOver: this.gameOver,
       lowHealth: s.player.health < 40,
       reloadKey: keyLabel('nachladen', s.input.device, this.bindingsOf(s)),
+      boss: this.bossHud(),
     };
+  }
+
+  private bossHud(): HudState['boss'] {
+    const b = this.zombies.list.find((z) => z.kind === 'boss' && z.state !== 'tot');
+    return b ? { name: ZOMBIE_STATS.boss.label, frac: Math.max(0, b.hp / b.maxHp) } : undefined;
   }
 
   private bindingsOf(s: Slot): typeof DEFAULT_BINDINGS {
@@ -632,9 +652,35 @@ export class Game {
     return this.zombies.spawn(sp.pos, k === kind ? health : zombieHealth(r), zombieSpeed(r), via, undefined, k);
   }
 
+  /** Boss am Straßen-Spawn mit dem größten Abstand zu den Spielern (oder an `at`, für Tests). */
+  spawnBoss(at?: Vec3): Zombie {
+    const r = this.rounds.round;
+    const players = this.slots.filter((s) => s.connected).length;
+    const living = this.slots.filter((s) => s.connected && !s.player.dead).map((s) => s.player.position);
+    let pos = at;
+    if (!pos) {
+      const open = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
+      let best = -1;
+      for (const sp of open) {
+        const d = Math.min(...living.map((p) => Math.hypot(p.x - sp.pos.x, p.z - sp.pos.z)), 1e9);
+        if (d > best) { best = d; pos = sp.pos; }
+      }
+      pos ??= this.level.data.playerStarts[0];
+    }
+    const health = ZOMBIE_STATS.boss.hpFactor * Math.max(1, players) * zombieHealth(r);
+    this.rounds.addExtra();
+    const z = this.zombies.spawn(pos, health, zombieSpeed(r), undefined, undefined, 'boss');
+    this.emit({ kind: 'boss', round: r });
+    return z;
+  }
+
   private onZombieKilled(z: Zombie, by: number, zone: HitZone) {
     if (this.role === 'gast') return;
     this.rounds.onZombieKilled();
+    if (z.kind === 'boss') {
+      for (const s of this.slots) if (s.connected) s.wallet.bonus(500);
+      this.drops.spawn('munition', { x: z.position.x, y: 0, z: z.position.z });
+    }
     // Letzter Hund der Hunderunde: volle Munition
     if (z.kind === 'hund' && this.rounds.type === 'hunde' && this.rounds.remaining === 0) {
       this.drops.spawn('munition', { x: z.position.x, y: 0, z: z.position.z });
