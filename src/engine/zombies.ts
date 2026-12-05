@@ -9,7 +9,7 @@ import type { PhysicsWorld } from './physics';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ZombieRenderer, type ZombiePart, type ZombieVisual } from './zombie-renderer';
 import { ZOMBIE_STATS, type ZombieKind } from '../logic/zombie-types';
-import { HazardField } from '../logic/hazards';
+import { HazardField, type Hazard, type HazardKind } from '../logic/hazards';
 import { applyArmorHit, newArmor, type Armor } from '../logic/armor';
 
 /** Geschwindigkeiten in m/s [C]. */
@@ -94,6 +94,8 @@ export class Zombie {
   }
 
   get position(): THREE.Vector3 { return this.mesh.position; }
+  /** Sichtbare Panzerteile (Host und Gast). */
+  get armorVisible(): { helm: boolean; weste: boolean } { return this.visual.armor; }
 
   headPos(): Vec3 {
     const head = this.parts.find((p) => p.userData.part === 'kopf')!;
@@ -145,6 +147,14 @@ export class ZombieSystem {
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
   /** Kreischer hat geschrien. */
   onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
+  private hazardCbs: ((h: Hazard) => void)[] = [];
+  /** Neue Gefahrenfläche (für den Koop-Gast). */
+  onHazard(cb: (h: Hazard) => void) { this.hazardCbs.push(cb); }
+  private addHazard(kind: HazardKind, z: Zombie) {
+    const h = this.hazards.add(kind, { x: z.position.x, y: 0, z: z.position.z });
+    this.hazardCbs.forEach((cb) => cb(h));
+  }
+
   /** Ab jetzt bekommt jeder Zombie eine Körper-Kapsel, an der Spieler anstoßen. */
   attachPhysics(physics: PhysicsWorld) { this.physics = physics; }
 
@@ -262,7 +272,7 @@ export class ZombieSystem {
     z.state = 'tot';
     z.hp = 0;
     this.removeBody(z);
-    if (z.kind === 'brocken' && byPlayer >= 0) this.hazards.add('saeure', { x: z.position.x, y: 0, z: z.position.z });
+    if (z.kind === 'brocken' && byPlayer >= 0) this.addHazard('saeure', z);
     if (z.agent && this.crowd) this.crowd.removeAgent(z.agent);
     z.agent = null;
     for (const p of z.parts) {
@@ -365,7 +375,7 @@ export class ZombieSystem {
       z.trailTimer -= dt;
       if (z.trailTimer <= 0) {
         z.trailTimer = SPECIAL.lavaTrailSec;
-        this.hazards.add('brand', { x: z.position.x, y: 0, z: z.position.z });
+        this.addHazard('brand', z);
       }
     }
   }

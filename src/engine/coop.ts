@@ -25,6 +25,12 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
       case 'schuss': if (e.player === game.localIndex) fwd('schuss', { player: e.player, weapon: e.weapon }); break;
       case 'runde': fwd('runde', { round: e.round, type: e.type }); break;
       case 'spielEnde': fwd('spielEnde', { round: e.round }); break;
+      case 'drop': fwd('drop', { action: e.action, id: e.id, drop: e.drop ?? null, by: e.by ?? -1, name: e.name ?? null }); break;
+      case 'gefahr': fwd('gefahr', { hazard: e.hazard, x: e.x, z: e.z, ttl: e.ttl }); break;
+      case 'schrei': fwd('schrei', { x: e.x, z: e.z }); break;
+      case 'stampfer': fwd('stampfer', { x: e.x, z: e.z }); break;
+      case 'panzer': fwd('panzer', { part: e.part }); break;
+      case 'boss': fwd('boss', { round: e.round }); break;
     }
   });
 

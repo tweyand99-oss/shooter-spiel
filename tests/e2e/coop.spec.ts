@@ -87,3 +87,44 @@ test('Prüfschwerpunkt 1: Beitritt ohne Host scheitert nach höchstens 15 s mit 
   await page.locator('#fehler-solo').click();
   await page.waitForFunction(() => (window as Any).__game?.game?.role === 'solo');
 });
+
+test('Review Focus 3: Gast sieht Art, Panzerung, Rundenart und Drops des Hosts', async ({ context }) => {
+  test.setTimeout(60_000);
+  const { host, guest } = await connect(context);
+  // Gepanzerter mit Helm
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.roundsEnabled = false;
+    const z = g.zombies.spawn({ x: -14, y: 0, z: 3 }, 5000, 'gehen', undefined, undefined, 'gepanzert');
+    z.frozen = true;
+    (window as Any).__z = z;
+  });
+  await guest.waitForFunction(() => {
+    const z = (window as Any).__game.game.zombies.list[0];
+    return z && z.kind === 'gepanzert' && z.visual && z.armorVisible?.helm === true;
+  }, undefined, { timeout: 5000 });
+  // Host bricht den Helm
+  await host.evaluate(() => { const g = (window as Any).__game.game; const z = (window as Any).__z; g.zombies.hit(z, 'kopf', z.armor.helm, 0, 'kopf'); });
+  await guest.waitForFunction(() => (window as Any).__game.game.zombies.list[0]?.armorVisible?.helm === false, undefined, { timeout: 5000 });
+  // Blutmond
+  await host.evaluate(() => { (window as Any).__game.game.rounds.type = 'blutmond'; });
+  await guest.waitForFunction(() => (window as Any).__game.game.rounds.type === 'blutmond', undefined, { timeout: 5000 });
+  // Drop neben dem Gast → Gast hebt auf → beide haben Faktor 2 (Blutmond aus, damit nur der Drop zählt)
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.rounds.type = 'normal';
+    const gp = g.slots[1].player.position;
+    g.spawnDrop('doppelt', { x: gp.x + 4, y: 0, z: gp.z });
+  });
+  await guest.waitForFunction(() => (window as Any).__game.game.drops.drops.length === 1, undefined, { timeout: 5000 });
+  await guest.evaluate(() => {
+    const g = (window as Any).__game.game;
+    const d = g.drops.drops[0];
+    g.local.player.teleport(d.pos.x, 0, d.pos.z);
+  });
+  await host.waitForFunction(() => (window as Any).__game.game.slots.every((s: Any) => s.wallet.multiplier === 2), undefined, { timeout: 5000 });
+  await guest.waitForFunction(() => {
+    const g = (window as Any).__game.game;
+    return g.drops.drops.length === 0 && g.local.wallet.multiplier === 2 && (g.hud().doubleSec ?? 0) > 25;
+  }, undefined, { timeout: 5000 });
+});

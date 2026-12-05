@@ -17,6 +17,8 @@ export interface ZombieVisual {
   parts: THREE.Mesh[];
   setBoard(visible: boolean): void;
   setArmor(helm: boolean, weste: boolean): void;
+  /** Sichtbare Panzerteile. */
+  readonly armor: { helm: boolean; weste: boolean };
   hideLimb(name: Limb): void;
 }
 
@@ -123,6 +125,7 @@ function buildHumanoid(id: number, kind: ZombieKind): ZombieVisual {
     root, limbs, parts,
     setBoard(v) { board.visible = v; },
     setArmor(h, w) { helm.visible = h; weste.visible = w; },
+    get armor() { return { helm: helm.visible, weste: weste.visible }; },
     hideLimb(name) { limbs[name].visible = false; },
   };
 }
@@ -157,6 +160,7 @@ function buildDog(id: number): ZombieVisual {
     root, limbs, parts,
     setBoard() { /* Hunde tragen keine Bretter */ },
     setArmor() { /* keine Panzerung */ },
+    armor: { helm: false, weste: false },
     hideLimb(name) { limbs[name].visible = false; },
   };
 }

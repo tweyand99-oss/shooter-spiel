@@ -12,11 +12,11 @@ import type { PhysicsWorld } from './physics';
 import { Player } from './player';
 import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { HazardView } from './hazard-view';
-import { ZOMBIE_STATS, pickKind, type ZombieKind } from '../logic/zombie-types';
+import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
 import { SPECIAL_ROUNDS } from '../logic/special-rounds';
-import type { RoundType } from '../logic/special-rounds';
+import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
 import { WeaponView } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
@@ -41,6 +41,7 @@ export type GameEvent =
   | { kind: 'panzer'; part: 'helm' | 'weste' }
   | { kind: 'stampfer'; x: number; z: number }
   | { kind: 'boss'; round: number }
+  | { kind: 'gefahr'; hazard: 'saeure' | 'brand'; x: number; z: number; ttl: number }
   | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
 export interface Slot {
@@ -166,6 +167,7 @@ export class Game {
     this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
     this.zombies.attachPhysics(physics);
+    this.zombies.onHazard((h) => this.emit({ kind: 'gefahr', hazard: h.kind, x: h.pos.x, z: h.pos.z, ttl: h.left }));
     this.hazardView = new HazardView(scene);
     this.dropsView = new DropsView(scene);
     this.zombies.onScream((z) => {
@@ -393,7 +395,11 @@ export class Game {
         p: [z.position.x, z.position.y, z.position.z] as [number, number, number],
         s: ({ zumFenster: 0, reisst: 1, durch: 2, jagt: 3, tot: 4 } as const)[z.state] + (z.crawling ? 8 : 0),
         hp: Math.max(0, z.hp),
+        k: ZOMBIE_KINDS.indexOf(z.kind),
+        a: (z.armorVisible.helm ? 1 : 0) | (z.armorVisible.weste ? 2 : 0),
       })),
+      roundType: ROUND_TYPES.indexOf(this.rounds.type),
+      doubleLeft: this.drops.doubleLeft,
     };
   }
 
@@ -401,6 +407,9 @@ export class Game {
   applySnapshot(m: Extract<NetMsg, { t: 'snap' }>, recvTimeSec: number) {
     this.lastSnap = m;
     this.interp.push(recvTimeSec, m.zombies);
+    this.rounds.type = ROUND_TYPES[m.roundType] ?? 'normal';
+    this.drops.doubleLeft = m.doubleLeft;
+    this.updateMultipliers();
     this.gameOver = m.gameOver;
     // Host-Figur
     const host = m.players[0];
@@ -464,6 +473,17 @@ export class Game {
       case 'spielEnde':
         this.gameOver = true;
         break;
+      case 'drop':
+        if (data.action === 'neu' && data.drop) {
+          const d = data.drop as Drop;
+          if (!this.drops.drops.some((x) => x.id === d.id)) this.drops.spawn(d.kind, d.pos, d.id);
+        } else {
+          this.drops.remove(Number(data.id));
+        }
+        break;
+      case 'gefahr':
+        this.zombies.hazards.add(data.hazard as 'saeure' | 'brand', { x: Number(data.x), y: 0, z: Number(data.z) }, Number(data.ttl));
+        break;
     }
     this.emit({ kind, ...data } as GameEvent);
   }
@@ -500,8 +520,11 @@ export class Game {
       let z = this.zombies.list.find((q) => q.id === id);
       if (!z) {
         if ((zs.s & 7) === 4) continue;
-        z = this.zombies.spawn({ x: zs.p[0], y: zs.p[1], z: zs.p[2] }, Math.max(1, zs.hp), 'gehen', undefined, id);
+        z = this.zombies.spawn({ x: zs.p[0], y: zs.p[1], z: zs.p[2] }, Math.max(1, zs.hp), 'gehen', undefined, id, ZOMBIE_KINDS[zs.k] ?? 'normal');
+        z.armor = undefined; // Panzerung rechnet der Host; der Gast zeigt nur, was er meldet
       }
+      if (z.state !== 'tot') z.hp = Math.max(1, zs.hp);
+      z.visual.setArmor(!!(zs.a & 1), !!(zs.a & 2));
       z.puppetTarget = { x: zs.p[0], y: zs.p[1], z: zs.p[2] };
       z.state = z.state === 'tot' ? 'tot' : (['zumFenster', 'reisst', 'durch', 'jagt', 'tot'] as const)[zs.s & 7];
       if ((zs.s & 8) && !z.crawling) this.zombies.makeCrawl(z, 'bein_l');
@@ -509,6 +532,9 @@ export class Game {
     }
     for (const z of [...this.zombies.list]) if (!seen.has(z.id) && z.state !== 'tot') this.zombies.remove(z);
     this.zombies.update(dt, []);
+    this.drops.update(dt);
+    this.hazardView.sync(this.zombies.hazards.list);
+    this.dropsView.sync(this.drops.drops, dt);
     this.updateBox(dt);
     this.updateView(dt);
   }
