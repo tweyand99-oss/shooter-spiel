@@ -79,6 +79,17 @@ export class Zombie {
   /** Boss: Zeit bis zum nächsten Stampfer und laufendes Ausholen. */
   stompTimer: number = BOSS.stompEverySec;
   windup = 0;
+  /** Frost: Tempo-Faktor und Restdauer. */
+  slowLeft = 0;
+  slowFactor = 1;
+  /** Brand: Schaden pro Sekunde, Restdauer, Schütze. */
+  burnLeft = 0;
+  burnDps = 0;
+  burnBy = -1;
+  /** Zeit im Kern eines Schwerkraft-Wirbels. */
+  vortexTime = 0;
+  /** Aktueller Tempo-Faktor (Frost). */
+  get speedFactor(): number { return this.slowLeft > 0 ? this.slowFactor : 1; }
   /** Kinematischer Körper, an dem Spieler anstoßen. */
   body: RAPIER.RigidBody | null = null;
   agent: CrowdAgent | null;
@@ -157,6 +168,40 @@ export class ZombieSystem {
   private addHazard(kind: HazardKind, z: Zombie) {
     const h = this.hazards.add(kind, { x: z.position.x, y: 0, z: z.position.z });
     this.hazardCbs.forEach((cb) => cb(h));
+  }
+
+  /** Frost: Zombie für `sec` Sekunden auf `factor` seines Tempos bremsen. */
+  slow(z: Zombie, factor: number, sec: number) {
+    if (z.state === 'tot') return;
+    z.slowFactor = Math.min(z.slowLeft > 0 ? z.slowFactor : 1, factor);
+    z.slowLeft = Math.max(z.slowLeft, sec);
+    this.applySpeed(z);
+  }
+
+  /** Brand: `dps` Schaden pro Sekunde für `sec` Sekunden; Kill zählt für `byPlayer`. */
+  burn(z: Zombie, dps: number, sec: number, byPlayer: number) {
+    if (z.state === 'tot') return;
+    z.burnDps = Math.max(z.burnLeft > 0 ? z.burnDps : 0, dps);
+    z.burnLeft = Math.max(z.burnLeft, sec);
+    z.burnBy = byPlayer;
+  }
+
+  private applySpeed(z: Zombie) {
+    z.agent?.updateParameters({ maxSpeed: z.speed * z.speedFactor });
+  }
+
+  /** Frost und Brand abarbeiten (nur Host, nur lebende). */
+  private updateStatus(z: Zombie, dt: number) {
+    if (z.slowLeft > 0) {
+      z.slowLeft -= dt;
+      if (z.slowLeft <= 0) { z.slowLeft = 0; z.slowFactor = 1; this.applySpeed(z); }
+    }
+    if (z.burnLeft > 0) {
+      const t = Math.min(dt, z.burnLeft);
+      z.burnLeft -= dt;
+      this.hit(z, 'koerper', z.burnDps * t, z.burnBy);
+      if (z.burnLeft <= 0) { z.burnLeft = 0; z.burnDps = 0; }
+    }
   }
 
   /** Ab jetzt bekommt jeder Zombie eine Körper-Kapsel, an der Spieler anstoßen. */
@@ -264,7 +309,7 @@ export class ZombieSystem {
     if (z.crawling || z.kind === 'hund' || z.kind === 'boss') return; // Hunde und Boss bleiben auf den Beinen
     z.crawling = true;
     z.speed /= 2;
-    if (z.agent) z.agent.maxSpeed = z.speed;
+    this.applySpeed(z);
     const pivot = z.visual.limbs[leg];
     if (pivot) {
       z.visual.hideLimb(leg);
@@ -327,7 +372,11 @@ export class ZombieSystem {
       if (step === 0) continue;
 
       z.attackCooldown -= step;
-      if (!z.puppetTarget) this.special(z, step, nearest);
+      if (!z.puppetTarget) {
+        this.updateStatus(z, step);
+        if ((z.state as string) === 'tot') continue;
+        this.special(z, step, nearest);
+      }
       if (!z.frozen && !z.puppetTarget) this.think(z, step, nearest);
       this.animate(z, step);
     }

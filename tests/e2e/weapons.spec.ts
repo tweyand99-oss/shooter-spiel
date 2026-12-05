@@ -1,0 +1,171 @@
+import { test, expect } from '@playwright/test';
+import { startSolo, STEP_FN, type Any } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await startSolo(page);
+  await page.evaluate(STEP_FN);
+  await page.evaluate(() => {
+    const w = window as Any;
+    /** Waffe geben, Blick nach −X (Augenhöhe), einen Schuss abgeben. */
+    w.__fire = (id: string, yaw = Math.PI / 2, pitch = 0) => {
+      const g = w.__game.game;
+      const s = g.local;
+      g.giveWeapon(s.index, id);
+      s.player.yaw = yaw; s.player.pitch = pitch;
+      g.shoot(s, s.weapons[s.held]);
+    };
+    /** eingefrorener Zombie an fester Stelle */
+    w.__z = (x: number, z: number, hp = 1e6, kind = 'normal') => {
+      const zz = w.__game.game.zombies.spawn({ x, y: 0, z }, hp, 'gehen', undefined, undefined, kind);
+      zz.frozen = true;
+      zz.position.set(x, 0, z);
+      return zz;
+    };
+  });
+});
+
+test('Langer Atem durchschlägt 3 Zombies in einer Reihe, die Pistole nur einen', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    const row = [3, 4.5, 6].map((d) => w.__z(p.x - d, p.z));
+    w.__step(1);
+    w.__fire('langer_atem');
+    const sniper = row.map((z: Any) => z.hp < z.maxHp);
+    return { sniper };
+  });
+  expect(r.sniper).toEqual([true, true, true]);
+});
+
+test('Pistole ohne Durchschlag trifft nur den vordersten', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const p = w.__game.game.local.player.position;
+    const row = [3, 4.5, 6].map((d) => w.__z(p.x - d, p.z));
+    w.__step(1);
+    w.__fire('pistole');
+    return row.map((z: Any) => z.hp < z.maxHp);
+  });
+  expect(r).toEqual([true, false, false]);
+});
+
+test('Kanonenrohr: Gruppe im Radius tot, 6 m weiter heil, kein Eigenschaden (RF1)', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    const group = [[-8, 0], [-8, 1], [-8, -1]].map(([dx, dz]) => w.__z(p.x + dx, p.z + dz, 100));
+    const far = w.__z(p.x - 8, p.z + 6, 100);
+    w.__step(1);
+    const hp0 = g.local.player.health;
+    w.__fire('kanonenrohr');
+    const res = { group: group.map((z: Any) => z.state), far: far.hp, lostFar: hp0 - g.local.player.health };
+    // Explosion direkt vor den Füßen
+    const near = w.__z(p.x - 1.2, p.z, 100);
+    w.__step(1);
+    const hp1 = g.local.player.health;
+    g.local.weapons[g.local.held].refill();
+    w.__fire('kanonenrohr');
+    return { ...res, near: near.state, lostNear: hp1 - g.local.player.health };
+  });
+  expect(r.group).toEqual(['tot', 'tot', 'tot']);
+  expect(r.far).toBe(100);
+  expect(r.near).toBe('tot');
+  expect(r.lostFar).toBe(0);
+  expect(r.lostNear).toBe(0);
+});
+
+test('Blitzspule springt auf 5 weitere, nie doppelt, nicht durch die Mauer (RF2)', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    g.local.player.teleport(-12, 0, 0);
+    const p = g.local.player.position;
+    const first = w.__z(p.x - 3, p.z);
+    const others = [[-5, 2], [-5, -2], [-7, 0], [-6, 3], [-6, -3], [-7.5, 2]].map(([dx, dz]) => w.__z(p.x + dx, p.z + dz));
+    const behindWall = w.__z(-21.5, 0); // jenseits der Westmauer (x = −20)
+    w.__step(1);
+    let hits = 0;
+    g.onEvent((e: Any) => { if (e.kind === 'treffer') hits++; });
+    w.__fire('blitzspule');
+    return { first: first.hp < first.maxHp, others: others.filter((z: Any) => z.hp < z.maxHp).length, wall: behindWall.hp < behindWall.maxHp, hits };
+  });
+  expect(r.first).toBe(true);
+  expect(r.others).toBe(5);
+  expect(r.hits).toBe(6);
+  expect(r.wall).toBe(false);
+});
+
+test('Frost-Strahler: Tempo 35 % für 3 s', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    const z = w.__z(p.x - 5, p.z);
+    w.__step(1);
+    w.__fire('frostrahler');
+    const during = z.speedFactor;
+    w.__step(60 * 3.2);
+    return { during, after: z.speedFactor };
+  });
+  expect(r.during).toBeCloseTo(0.35);
+  expect(r.after).toBe(1);
+});
+
+test('Lava-Werfer: Brand tötet, Kill zählt genau einmal, danach kein Schaden (RF4)', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    const z = w.__z(p.x - 4, p.z, 50);
+    w.__step(1);
+    let kills = 0, treffer = 0;
+    g.onEvent((e: Any) => { if (e.kind === 'kill') kills++; if (e.kind === 'treffer') treffer++; });
+    w.__fire('lavawerfer');
+    const afterShot = z.hp;
+    w.__step(60 * 2);
+    const t = treffer;
+    w.__step(60 * 2);
+    return { afterShot, state: z.state, kills, extraTreffer: treffer - t };
+  });
+  expect(r.afterShot).toBeGreaterThan(0);
+  expect(r.state).toBe('tot');
+  expect(r.kills).toBe(1);
+  expect(r.extraTreffer).toBe(0);
+});
+
+test('Schwerkraft-Kanone: Wirbel tötet 4 Zombies in 3 s, Boss überlebt', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    const center = w.__z(p.x - 8, p.z, 500);
+    const ring = [[0, 2], [0, -2], [1.5, 1]].map(([dx, dz]) => w.__z(p.x - 8 + dx, p.z + dz, 500));
+    for (const z of [center, ...ring]) z.frozen = false;
+    const boss = g.spawnBoss({ x: p.x - 10, y: 0, z: p.z + 2.5 });
+    boss.frozen = true;
+    w.__step(1);
+    w.__fire('schwerkraft');
+    w.__step(60 * 3.2);
+    return { dead: [center, ...ring].filter((z: Any) => z.state === 'tot').length, boss: boss.state, frac: boss.hp / boss.maxHp };
+  });
+  expect(r.dead).toBe(4);
+  expect(r.boss).not.toBe('tot');
+  expect(r.frac).toBeGreaterThan(0.85);
+});
+
+test('RF2: Blitz springt nicht durch die Mauer, auch wenn nur dort ein Ziel steht', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    g.local.player.teleport(-12, 0, 0);
+    const first = w.__z(-18.5, 0);
+    const behind = w.__z(-21.5, 0); // jenseits der Westmauer (x = −20), 3 m vom ersten Ziel
+    w.__step(1);
+    w.__fire('blitzspule');
+    return { first: first.hp < first.maxHp, behind: behind.hp < behind.maxHp };
+  });
+  expect(r.first).toBe(true);
+  expect(r.behind).toBe(false);
+});

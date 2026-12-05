@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
-import { WeaponState, WEAPON_IDS, WEAPON_NAMES, AUTOMATIC, computeDamage, spreadDirections, type WeaponId, type HitZone } from '../logic/weapons';
+import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, type WeaponId, type HitZone } from '../logic/weapons';
 import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
@@ -40,8 +40,16 @@ export type GameEvent =
   | { kind: 'panzer'; part: 'helm' | 'weste' }
   | { kind: 'stampfer'; x: number; z: number }
   | { kind: 'boss'; round: number }
+  | { kind: 'effekt'; type: 'blitz' | 'explosion' | 'strahl' | 'wirbel'; points: number[]; player: number; weapon: WeaponId }
   | { kind: 'gefahr'; hazard: 'saeure' | 'brand'; x: number; z: number; ttl: number }
   | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
+
+/** Schwerkraft-Wirbel [C]. */
+const VORTEX = { sec: 3, radius: 4, core: 1.2, pull: 6, killSec: 1, max: 2 } as const;
+/** Kettenblitz-Reichweite pro Sprung [C]. */
+const CHAIN_RANGE = 8;
+/** Wunderwaffen nehmen dem Boss pro Treffer höchstens diesen Anteil seiner LP [C]. */
+const WONDER_BOSS_SHARE = 0.08;
 
 export interface Slot {
   /** Gedränge-Erkennung: seit wann steckt der Spieler fest, und wo. */
@@ -132,6 +140,8 @@ export class Game {
   private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
   private readonly hazardView: HazardView;
+  /** Aktive Schwerkraft-Wirbel. */
+  vortices: { x: number; z: number; left: number; owner: number; bossHit: Set<number> }[] = [];
   /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
   readonly drops = new DropManager();
   private readonly dropsView: DropsView;
@@ -295,6 +305,7 @@ export class Game {
       const phase = this.rounds.update(dt);
       if (phase === 'spawn') this.spawnZombie();
     }
+    this.updateVortices(dt);
     this.zombies.update(dt, active.map((s) => s.player));
     this.hazardView.sync(this.zombies.hazards.list);
     this.dropsView.sync(this.drops.drops, dt);
@@ -578,47 +589,205 @@ export class Game {
     return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   }
 
+  /** Waffe in die Hand geben (wie aus der Kiste genommen). */
+  giveWeapon(slot: number, id: WeaponId) {
+    const s = this.slots[slot];
+    if (!s) return;
+    const next = takeWeapon(s.weapons.map((w) => w.id), s.held, id);
+    s.weapons = next.carried.map((wid) => s.weapons.find((w) => w.id === wid) ?? new WeaponState(wid));
+    s.held = next.held;
+    if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
+  }
+
   private shoot(s: Slot, w: WeaponState) {
     const origin = s.player.eye(new THREE.Vector3()) as THREE.Vector3;
     const aiming = s.input.isDown('zielen');
     const spread = w.stats.spreadDeg * (aiming ? 0.35 : 1);
-    const dirs = spreadDirections(this.aimDir(s), spread, w.stats.pellets, Math.random);
-    const hitZombies = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
-    const targets: THREE.Object3D[] = [...this.zombies.hitMeshes, ...this.worldMeshes];
-
-    for (const d of dirs) {
-      this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
-      this.raycaster.far = 120;
-      const hit = this.raycaster.intersectObjects(targets, false)[0];
-      if (!hit) continue;
-      const ud = hit.object.userData as { zombieId?: number; zone?: HitZone; part?: ZombiePart };
-      if (ud.zombieId !== undefined) {
-        const z = this.zombies.list.find((q) => q.id === ud.zombieId);
-        if (!z || z.state === 'tot') continue;
-        const dmg = computeDamage(w.stats.damage, ud.zone!);
-        const prev = hitZombies.get(z);
-        // Schrot: Schaden je Zombie aufsummieren, beste Trefferzone merken
-        const zone = prev && prev.zone === 'kopf' ? 'kopf' : ud.zone!;
-        hitZombies.set(z, { dmg: (prev?.dmg ?? 0) + dmg, zone, part: prev?.part ?? ud.part! });
-        // Blut an der Wand dahinter
-        this.raycaster.set(hit.point, new THREE.Vector3(d.x, d.y, d.z));
-        this.raycaster.far = 3;
-        const wall = this.raycaster.intersectObjects(this.worldMeshes, false)[0];
-        if (wall?.face && s.index === this.localIndex) {
-          const n = wall.face.normal.clone().transformDirection(wall.object.matrixWorld);
-          this.view.addDecal(wall.point, n);
+    const hits = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
+    const add = (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => {
+      const prev = hits.get(z);
+      // Schrot: Schaden je Zombie aufsummieren, beste Trefferzone merken
+      hits.set(z, { dmg: (prev?.dmg ?? 0) + dmg, zone: prev?.zone === 'kopf' ? 'kopf' : zone, part: prev?.part ?? part });
+    };
+    const st = w.stats;
+    const dir = this.aimDir(s);
+    switch (st.mode) {
+      case 'treffer':
+        for (const d of spreadDirections(dir, spread, st.pellets, Math.random)) this.traceShot(s, origin, d, st.damage, st.pierce ?? 0, add);
+        break;
+      case 'explosiv': {
+        const at = this.impactPoint(origin, spreadDirections(dir, spread, 1, Math.random)[0]);
+        const r = st.splash ?? 3;
+        for (const z of this.zombies.list) {
+          if (z.state === 'tot') continue;
+          const d = Math.hypot(z.position.x - at.x, z.position.y + 1 - at.y, z.position.z - at.z);
+          if (d <= r) add(z, Math.round(st.damage * (1 - (d / r) * 0.6)), 'koerper', 'koerper');
         }
+        this.emit({ kind: 'effekt', type: 'explosion', points: [at.x, at.y, at.z, r], player: s.index, weapon: w.id });
+        break;
+      }
+      case 'kette': this.chainShot(s, origin, dir, w, add); break;
+      case 'kegel': this.coneShot(s, origin, dir, w, add); break;
+      case 'wirbel': {
+        const at = this.impactPoint(origin, dir);
+        this.vortices.push({ x: at.x, z: at.z, left: VORTEX.sec, owner: s.index, bossHit: new Set() });
+        while (this.vortices.length > VORTEX.max) this.vortices.shift();
+        this.emit({ kind: 'effekt', type: 'wirbel', points: [at.x, 0, at.z, VORTEX.radius], player: s.index, weapon: w.id });
+        break;
       }
     }
 
-    for (const [z, h] of hitZombies) {
-      const res = this.zombies.hit(z, h.zone, h.dmg, s.index, h.part);
+    for (const [z, h] of hits) {
+      // Wunderwaffen töten den Boss nie auf einen Schlag
+      const dmg = z.kind === 'boss' && isWonder(w.id) ? Math.min(h.dmg, z.maxHp * WONDER_BOSS_SHARE) : h.dmg;
+      const res = this.zombies.hit(z, h.zone, dmg, s.index, h.part);
       if (res === 'lebt') s.wallet.earn('treffer');
       this.emit({ kind: 'treffer', player: s.index, kopf: h.zone === 'kopf', kill: res === 'tot' });
       if (s.index === this.localIndex) this.view.showHitMarker(res === 'tot');
+      if (res === 'lebt' && st.effect === 'frost') this.zombies.slow(z, 0.35, 3);
+      if (res === 'lebt' && st.effect === 'brand') this.zombies.burn(z, 30, 3, s.index);
     }
     if (s.index === this.localIndex) this.view.fire();
     this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
+  }
+
+  /** Ein Strahl: trifft bis zu 1 + pierce verschiedene Zombies, eine Wand stoppt ihn. */
+  private traceShot(s: Slot, origin: THREE.Vector3, d: Vec3, damage: number, pierce: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void) {
+    this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
+    this.raycaster.far = 120;
+    const seen = new Set<Zombie>();
+    let first = true;
+    for (const hit of this.raycaster.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)) {
+      const ud = hit.object.userData as { zombieId?: number; zone?: HitZone; part?: ZombiePart };
+      if (ud.zombieId === undefined) break; // Wand
+      const z = this.zombies.list.find((q) => q.id === ud.zombieId);
+      if (!z || z.state === 'tot' || seen.has(z)) continue;
+      seen.add(z);
+      add(z, computeDamage(damage, ud.zone!), ud.zone!, ud.part!);
+      if (first && s.index === this.localIndex) this.bloodBehind(hit.point, d);
+      first = false;
+      if (seen.size > pierce) break;
+    }
+  }
+
+  private bloodBehind(point: THREE.Vector3, d: Vec3) {
+    this.raycaster.set(point, new THREE.Vector3(d.x, d.y, d.z));
+    this.raycaster.far = 3;
+    const wall = this.raycaster.intersectObjects(this.worldMeshes, false)[0];
+    if (wall?.face) this.view.addDecal(wall.point, wall.face.normal.clone().transformDirection(wall.object.matrixWorld));
+  }
+
+  /** Aufschlagpunkt eines Schusses (Zombie oder Wand, sonst 120 m weit). */
+  private impactPoint(origin: THREE.Vector3, d: Vec3): THREE.Vector3 {
+    this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
+    this.raycaster.far = 120;
+    const hit = this.raycaster.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
+      .find((h) => { const id = h.object.userData.zombieId; return id === undefined || this.zombies.list.some((z) => z.id === id && z.state !== 'tot'); });
+    if (hit) return hit.point.clone();
+    // Boden (Ebene y = 0)
+    const t = d.y < -1e-4 ? Math.min(120, -origin.y / d.y) : 120;
+    return origin.clone().addScaledVector(new THREE.Vector3(d.x, d.y, d.z), t);
+  }
+
+  /** Freie Sicht zwischen zwei Punkten (nur Welt, keine Zombies)? */
+  private lineOfSight(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len < 1e-3) return true;
+    this.raycaster.set(a, dir.normalize());
+    this.raycaster.far = len;
+    return this.raycaster.intersectObjects(this.worldMeshes, false).length === 0;
+  }
+
+  private chest(z: Zombie): THREE.Vector3 {
+    return new THREE.Vector3(z.position.x, z.position.y + (z.kind === 'hund' ? 0.55 : 1.1), z.position.z);
+  }
+
+  /** Kettenblitz: erstes Ziel per Strahl, dann zum nächsten Zombie mit Sichtlinie (≤ 8 m), nie doppelt. */
+  private chainShot(s: Slot, origin: THREE.Vector3, dir: THREE.Vector3, w: WeaponState, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void) {
+    let first: Zombie | null = null;
+    let firstZone: HitZone = 'koerper';
+    let firstPart: ZombiePart = 'koerper';
+    this.traceShot(s, origin, dir, 0, 0, (z, _d, zone, part) => { first = z; firstZone = zone; firstPart = part; });
+    const points: number[] = [origin.x, origin.y - 0.15, origin.z];
+    if (!first) {
+      const at = this.impactPoint(origin, dir);
+      points.push(at.x, at.y, at.z);
+      this.emit({ kind: 'effekt', type: 'blitz', points, player: s.index, weapon: w.id });
+      return;
+    }
+    let cur: Zombie = first;
+    let dmg = w.stats.damage;
+    const done = new Set<Zombie>([cur]);
+    add(cur, dmg, firstZone, firstPart);
+    let p = this.chest(cur);
+    points.push(p.x, p.y, p.z);
+    for (let i = 0; i < (w.stats.chain ?? 0); i++) {
+      let best: Zombie | null = null;
+      let bestD = CHAIN_RANGE;
+      for (const z of this.zombies.list) {
+        if (z.state === 'tot' || done.has(z)) continue;
+        const d = this.chest(z).distanceTo(p);
+        if (d <= bestD && this.lineOfSight(p, this.chest(z))) { best = z; bestD = d; }
+      }
+      if (!best) break;
+      cur = best;
+      done.add(cur);
+      dmg *= 0.8;
+      add(cur, Math.round(dmg), 'koerper', 'koerper');
+      p = this.chest(cur);
+      points.push(p.x, p.y, p.z);
+    }
+    this.emit({ kind: 'effekt', type: 'blitz', points, player: s.index, weapon: w.id });
+  }
+
+  /** Strahler (Frost/Lava): alle Zombies im Kegel mit Sichtlinie. */
+  private coneShot(s: Slot, origin: THREE.Vector3, dir: THREE.Vector3, w: WeaponState, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void) {
+    const cone = w.stats.cone ?? { range: 6, deg: 20 };
+    const cosHalf = Math.cos(((cone.deg / 2) * Math.PI) / 180);
+    const d = dir.clone().normalize();
+    for (const z of this.zombies.list) {
+      if (z.state === 'tot') continue;
+      const c = this.chest(z);
+      const to = c.clone().sub(origin);
+      const len = to.length();
+      // Nahe Zombies zählen immer (der Kegel ist vorne schmal)
+      if (len > cone.range || (len > 1.2 && to.normalize().dot(d) < cosHalf)) continue;
+      if (!this.lineOfSight(origin, c)) continue;
+      add(z, w.stats.damage, 'koerper', 'koerper');
+    }
+    const end = origin.clone().addScaledVector(d, cone.range);
+    this.emit({ kind: 'effekt', type: 'strahl', points: [origin.x, origin.y - 0.15, origin.z, end.x, end.y, end.z, cone.deg], player: s.index, weapon: w.id });
+  }
+
+  /** Schwerkraft-Wirbel: ziehen Zombies an, töten sie im Kern; Boss nimmt einmalig Schaden. */
+  private updateVortices(dt: number) {
+    for (const v of this.vortices) {
+      v.left -= dt;
+      for (const z of [...this.zombies.list]) {
+        if (z.state === 'tot') continue;
+        const dx = v.x - z.position.x, dz = v.z - z.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > VORTEX.radius) continue;
+        if (z.kind === 'boss') {
+          if (!v.bossHit.has(z.id)) {
+            v.bossHit.add(z.id);
+            this.zombies.hit(z, 'koerper', z.maxHp * WONDER_BOSS_SHARE, v.owner);
+          }
+          continue;
+        }
+        if (d <= VORTEX.core) {
+          z.vortexTime += dt;
+          if (z.vortexTime >= VORTEX.killSec) this.zombies.hit(z, 'koerper', 1e12, v.owner);
+        } else {
+          const step = Math.min(d - VORTEX.core * 0.5, VORTEX.pull * dt);
+          const nx = z.position.x + (dx / d) * step, nz = z.position.z + (dz / d) * step;
+          z.position.set(nx, z.position.y, nz);
+          z.agent?.teleport({ x: nx, y: z.position.y, z: nz });
+        }
+      }
+    }
+    this.vortices = this.vortices.filter((v) => v.left > 0);
   }
 
   private melee(s: Slot) {
