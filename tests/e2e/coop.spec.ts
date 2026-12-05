@@ -189,3 +189,13 @@ test('RF3 Waffen: Gast feuert die Blitzspule → Host-Zombies sterben, Gast sieh
   // Prüfung Waffen #2: der Gast zeigt den Effekt genau einmal
   expect(await guest.evaluate(() => (window as Any).__game.game.effectCount)).toBe(1);
 });
+
+test('Koop: Host sieht den Gast als dessen gewählte Figur', async ({ context }) => {
+  test.setTimeout(90_000);
+  const { host, guest } = await connect(context);
+  await guest.evaluate(() => (window as Any).__game.setFigure('ofelia'));
+  await host.waitForFunction(() => {
+    const g = (window as Any).__game;
+    return !!g.scene.getObjectByName('mitspieler')?.getObjectByName('figur_ofelia');
+  }, undefined, { timeout: 60_000 });
+});

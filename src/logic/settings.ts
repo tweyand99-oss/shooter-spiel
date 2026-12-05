@@ -1,3 +1,4 @@
+import { FIGURE_IDS } from './figure-ids';
 import { ACTIONS, DEFAULT_BINDINGS } from './input-map';
 import type { QualityLevel } from './quality';
 
@@ -11,6 +12,8 @@ export interface Settings {
   invertY: boolean;
   bindings: typeof DEFAULT_BINDINGS;
   showFps: boolean;
+  /** Gewählte Spielfigur (siehe FIGURES). */
+  figur: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -23,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invertY: false,
   bindings: DEFAULT_BINDINGS,
   showFps: true,
+  figur: 'standard',
 };
 
 const KEY = 'einstellungen';
@@ -95,6 +99,7 @@ function sanitize(raw: unknown): Settings {
     invertY: isBool(r.invertY) ? r.invertY : d.invertY,
     bindings,
     showFps: isBool(r.showFps) ? r.showFps : d.showFps,
+    figur: (FIGURE_IDS as readonly string[]).includes(r.figur as string) ? (r.figur as string) : d.figur,
   };
 }
 

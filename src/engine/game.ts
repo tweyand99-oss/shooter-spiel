@@ -13,6 +13,8 @@ import { Player } from './player';
 import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { HazardView } from './hazard-view';
 import { WeaponEffects } from './weapon-effects';
+import { figureInfo, loadFigure } from './figures';
+import { standardFigure } from '../ui/figure-preview';
 import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
@@ -271,6 +273,18 @@ export class Game {
     return slot;
   }
 
+  /** Figur des Mitspielers setzen (nur stehende Figuren; sonst Standard). */
+  async setAvatarFigure(index: number, id: string) {
+    const avatar = this.avatars.get(index);
+    if (!avatar || avatar.userData.figur === id) return;
+    avatar.userData.figur = id;
+    const info = figureInfo(id);
+    const fig = info.stehend ? await loadFigure(id) : null;
+    if (avatar.userData.figur !== id) return; // inzwischen wieder geändert
+    for (const c of [...avatar.children]) c.removeFromParent();
+    avatar.add(fig ?? standardFigure());
+  }
+
   /** Mitspieler verlässt das Spiel: Figur weg, Zombie-Zahl auf 1 Spieler. */
   removeSlot(index: number) {
     const slot = this.slots[index];
@@ -508,6 +522,9 @@ export class Game {
         break;
       case 'effekt':
         break; // die allgemeine Weitergabe unten zeigt ihn (sonst doppelt)
+      case 'figur':
+        void this.setAvatarFigure(Number(data.player), String(data.id));
+        return;
       case 'gefahr':
         this.zombies.hazards.add(data.hazard as 'saeure' | 'brand', { x: Number(data.x), y: 0, z: Number(data.z) }, Number(data.ttl));
         break;
@@ -1260,15 +1277,7 @@ export const IDLE_INPUT: PlayerInput = {
 /** Platzhalter-Figur des Mitspielers (bis Timos Modelle da sind). */
 function makeAvatar(scene: THREE.Object3D): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0x3b6fb6 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 1.0, 4, 10), mat);
-  body.position.y = 0.85;
-  body.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: 0xd8b48c }));
-  head.position.y = 1.62;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-  visor.position.set(0, 1.64, -0.13);
-  g.add(body, head, visor);
+  g.add(standardFigure());
   g.name = 'mitspieler';
   scene.add(g);
   return g;

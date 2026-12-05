@@ -7,8 +7,13 @@ export const SNAP_HZ = 20;
 export const INPUT_HZ = 30;
 
 /** Host: Eingaben des Gastes übernehmen, 20× pro Sekunde Schnappschüsse senden, Ereignisse weiterreichen. */
-export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onGuestLeft: () => void) {
-  net.onMessage((m) => { if (m.t === 'input') remote.apply(m); });
+export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onGuestLeft: () => void, myFigure: () => string = () => 'standard') {
+  net.onMessage((m) => {
+    if (m.t === 'input') remote.apply(m);
+    else if (m.t === 'event' && m.kind === 'figur') void game.setAvatarFigure(1, String((m.data as { id?: unknown })?.id ?? 'standard'));
+  });
+  // eigene Figur regelmäßig mitteilen (kommt auch bei spätem Beitritt an)
+  setInterval(() => { if (net.connected) net.send({ t: 'event', kind: 'figur', data: { player: 0, id: myFigure() } }); }, 2000);
   let tick = 0;
   setInterval(() => { if (net.connected) net.send(game.makeSnapshot(tick++)); }, 1000 / SNAP_HZ);
 
@@ -43,7 +48,8 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
 }
 
 /** Gast: Schnappschüsse/Ereignisse anwenden und 30× pro Sekunde die eigenen Eingaben senden. */
-export function attachGuest(game: Game, net: NetSession, input: PlayerInput, onHostLeft: () => void) {
+export function attachGuest(game: Game, net: NetSession, input: PlayerInput, onHostLeft: () => void, myFigure: () => string = () => 'standard') {
+  setInterval(() => { if (net.connected) net.send({ t: 'event', kind: 'figur', data: { player: 1, id: myFigure() } }); }, 2000);
   let seq = 0;
   let pendingPressed = 0;
   const ticks = new TickFilter();
