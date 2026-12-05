@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Siedlung Glutfeld</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      #spiel { display: block; width: 100vw; height: 100vh; }
+      #fps {
+        position: fixed; top: 6px; right: 8px; z-index: 10;
+        font: 600 13px/1 system-ui, sans-serif; color: #b8ff9a;
+        background: rgba(0,0,0,.45); padding: 4px 6px; border-radius: 4px;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="spiel"></canvas>
+    <div id="fps">– FPS</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
