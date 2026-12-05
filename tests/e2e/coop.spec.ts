@@ -158,3 +158,31 @@ test('Prüfung 2a #2: eingekeilter Gast wird freigeschoben', async ({ context })
   }, start, { timeout: 4000 });
   await guest.keyboard.up('KeyW');
 });
+
+test('RF3 Waffen: Gast feuert die Blitzspule → Host-Zombies sterben, Gast sieht den Blitz', async ({ context }) => {
+  test.setTimeout(60_000);
+  const { host, guest } = await connect(context);
+  await guest.evaluate(() => { const pl = (window as Any).__game.game.local.player; pl.teleport(-12, 0, 0); pl.yaw = Math.PI / 2; pl.pitch = 0; });
+  await host.waitForTimeout(400);
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.roundsEnabled = false;
+    g.giveWeapon(1, 'blitzspule');
+    for (const [x, z] of [[-16, 0], [-17.5, 1], [-17.5, -1]]) {
+      const zz = g.zombies.spawn({ x, y: 0, z }, 50, 'gehen', undefined, undefined, 'normal');
+      zz.frozen = true; zz.position.set(x, 0, z);
+    }
+  });
+  await guest.waitForFunction(() => {
+    const g = (window as Any).__game.game;
+    return g.local.weapons[g.local.held]?.id === 'blitzspule' && g.zombies.list.length === 3;
+  }, undefined, { timeout: 5000 });
+  // Schuss ohne Mausbewegung auslösen (ein echter Klick würde den Blick verstellen)
+  await guest.evaluate(() => { const pl = (window as Any).__game.game.local.player; pl.yaw = Math.PI / 2; pl.pitch = -0.08; });
+  await guest.waitForTimeout(150);
+  await guest.evaluate(() => window.dispatchEvent(new MouseEvent('mousedown', { button: 0 })));
+  await guest.waitForTimeout(150);
+  await guest.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 0 })));
+  await host.waitForFunction(() => (window as Any).__game.game.zombies.list.filter((z: Any) => z.state === 'tot').length === 3, undefined, { timeout: 5000 });
+  await guest.waitForFunction(() => (window as Any).__game.lastEffect === 'blitz', undefined, { timeout: 5000 });
+});

@@ -169,3 +169,44 @@ test('RF2: Blitz springt nicht durch die Mauer, auch wenn nur dort ein Ziel steh
   expect(r.first).toBe(true);
   expect(r.behind).toBe(false);
 });
+
+test('Ego-Ansicht: alle 22 Waffen bauen ein Modell ohne Fehler', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const ids: string[] = g.allWeaponIds;
+    const ok: string[] = [];
+    for (const id of ids) {
+      g.giveWeapon(g.localIndex, id);
+      const m = w.__game.camera.getObjectByName(`waffe_${id}`);
+      if (m && m.children.length >= 3) ok.push(id);
+    }
+    return { n: ids.length, ok: ok.length };
+  });
+  expect(r.n).toBe(22);
+  expect(r.ok).toBe(22);
+  expect(errors).toEqual([]);
+});
+
+test('Effekte: Blitz und Wirbel erscheinen und verschwinden wieder', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    w.__z(p.x - 4, p.z);
+    w.__step(1);
+    w.__fire('blitzspule');
+    w.__step(1);
+    const blitz = !!w.__game.scene.getObjectByName('effekt_blitz');
+    w.__fire('schwerkraft');
+    w.__step(1);
+    const wirbel = !!w.__game.scene.getObjectByName('effekt_wirbel');
+    w.__step(60 * 4);
+    return { blitz, wirbel, after: !!w.__game.scene.getObjectByName('effekt_blitz') || !!w.__game.scene.getObjectByName('effekt_wirbel') };
+  });
+  expect(r.blitz).toBe(true);
+  expect(r.wirbel).toBe(true);
+  expect(r.after).toBe(false);
+});

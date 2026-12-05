@@ -31,6 +31,7 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
       case 'stampfer': fwd('stampfer', { x: e.x, z: e.z }); break;
       case 'panzer': fwd('panzer', { part: e.part }); break;
       case 'boss': fwd('boss', { round: e.round }); break;
+      case 'effekt': fwd('effekt', { type: e.type, points: e.points.map((v) => Math.round(v * 100) / 100), player: e.player, weapon: e.weapon }); break;
     }
   });
 

@@ -12,12 +12,13 @@ import type { PhysicsWorld } from './physics';
 import { Player } from './player';
 import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { HazardView } from './hazard-view';
+import { WeaponEffects } from './weapon-effects';
 import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
 import { SPECIAL_ROUNDS } from '../logic/special-rounds';
 import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
-import { WeaponView } from './weapon-view';
+import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
 export const LAVA_DPS = 20;
@@ -134,12 +135,17 @@ export class Game {
   private readonly worldMeshes: THREE.Object3D[] = [];
   private readonly boardMeshes = new Map<string, THREE.Mesh[]>();
   private readonly boxMesh: THREE.Group;
-  private readonly boxWeaponMesh: THREE.Mesh;
+  private readonly boxWeaponMesh: THREE.Group;
+  private boxShown: WeaponId | null = null;
+  private boxCycle = 0;
   private readonly view: WeaponView;
   private eventCbs: ((e: GameEvent) => void)[] = [];
   private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
   private readonly hazardView: HazardView;
+  private readonly effects: WeaponEffects;
+  /** Zuletzt gezeigter Waffen-Effekt (Tests). */
+  lastEffect = '';
   /** Aktive Schwerkraft-Wirbel. */
   vortices: { x: number; z: number; left: number; owner: number; bossHit: Set<number> }[] = [];
   /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
@@ -179,6 +185,7 @@ export class Game {
     this.zombies.onHazard((h) => this.emit({ kind: 'gefahr', hazard: h.kind, x: h.pos.x, z: h.pos.z, ttl: h.left }));
     this.hazardView = new HazardView(scene);
     this.dropsView = new DropsView(scene);
+    this.effects = new WeaponEffects(scene);
     this.zombies.onScream((z) => {
       this.rounds.hurry(SPECIAL.screamHurry);
       this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
@@ -224,7 +231,7 @@ export class Game {
     const glow = new THREE.PointLight(0x7fd0ff, 2, 4, 2);
     glow.position.y = 1.2;
     this.boxMesh.add(crate, glow);
-    this.boxWeaponMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.5), new THREE.MeshBasicMaterial({ color: 0xbfe8ff }));
+    this.boxWeaponMesh = new THREE.Group();
     this.boxWeaponMesh.position.y = 1.0;
     this.boxWeaponMesh.visible = false;
     this.boxMesh.add(this.boxWeaponMesh);
@@ -242,7 +249,13 @@ export class Game {
   set maxDecals(n: number) { this.view.maxDecals = n; }
 
   onEvent(cb: (e: GameEvent) => void) { this.eventCbs.push(cb); }
-  private emit(e: GameEvent) { this.eventCbs.forEach((cb) => cb(e)); }
+  private emit(e: GameEvent) {
+    if (e.kind === 'effekt') { this.effects.show(e); this.lastEffect = e.type; }
+    this.eventCbs.forEach((cb) => cb(e));
+  }
+
+  /** Alle Waffen-IDs (für Tests und Menüs). */
+  get allWeaponIds(): WeaponId[] { return [...WEAPON_IDS]; }
 
   addSlot(index: number, input: PlayerInput): Slot {
     const start = this.level.data.playerStarts[index % this.level.data.playerStarts.length];
@@ -321,6 +334,7 @@ export class Game {
 
   /** Kamera und Waffe der lokalen Figur nachführen (auch beim Gast). */
   updateView(dt: number) {
+    this.effects.update(dt);
     const s = this.local;
     if (!s) return;
     const eye = new THREE.Vector3();
@@ -468,7 +482,7 @@ export class Game {
         b.timer = b.phase === 'dreht' ? BOX_SPIN_SEC : b.phase === 'angebot' ? BOX_TAKE_SEC : 3;
         this.box.spotIndex = Number(data.spot ?? 0);
         if (b.phase === 'bereit') { this.boxWeaponMesh.visible = false; this.placeBox(); }
-        if (b.phase === 'angebot' && b.weapon) this.boxWeaponMesh.scale.z = WEAPON_IDS.indexOf(b.weapon) * 0.05 + 0.6;
+        if (b.phase === 'angebot' && b.weapon) this.setBoxWeapon(b.weapon);
         break;
       }
       case 'zone':
@@ -490,6 +504,9 @@ export class Game {
         } else {
           this.drops.remove(Number(data.id));
         }
+        break;
+      case 'effekt':
+        this.emit({ kind: 'effekt', type: data.type as 'blitz', points: (data.points as number[]) ?? [], player: Number(data.player), weapon: data.weapon as WeaponId });
         break;
       case 'gefahr':
         this.zombies.hazards.add(data.hazard as 'saeure' | 'brand', { x: Number(data.x), y: 0, z: Number(data.z) }, Number(data.ttl));
@@ -589,6 +606,19 @@ export class Game {
     return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   }
 
+  /** Waffenmodell über der Kiste zeigen. */
+  private setBoxWeapon(id: WeaponId) {
+    if (this.boxShown === id) return;
+    this.boxShown = id;
+    for (const c of [...this.boxWeaponMesh.children]) {
+      c.removeFromParent();
+      c.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
+    }
+    const model = buildWeaponModel(id);
+    model.position.z = WEAPON_SHAPES[id].len / 2; // mittig über der Kiste
+    this.boxWeaponMesh.add(model);
+  }
+
   /** Waffe in die Hand geben (wie aus der Kiste genommen). */
   giveWeapon(slot: number, id: WeaponId) {
     const s = this.slots[slot];
@@ -677,6 +707,13 @@ export class Game {
     if (wall?.face) this.view.addDecal(wall.point, wall.face.normal.clone().transformDirection(wall.object.matrixWorld));
   }
 
+  /** Ungefähre Mündung der gehaltenen Waffe (rechts unten vor dem Auge). */
+  private muzzle(origin: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 {
+    const f = dir.clone().normalize();
+    const right = new THREE.Vector3(-f.z, 0, f.x).normalize();
+    return origin.clone().addScaledVector(f, 0.7).addScaledVector(right, 0.16).add(new THREE.Vector3(0, -0.15, 0));
+  }
+
   /** Aufschlagpunkt eines Schusses (Zombie oder Wand, sonst 120 m weit). */
   private impactPoint(origin: THREE.Vector3, d: Vec3): THREE.Vector3 {
     this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
@@ -709,7 +746,8 @@ export class Game {
     let firstZone: HitZone = 'koerper';
     let firstPart: ZombiePart = 'koerper';
     this.traceShot(s, origin, dir, 0, 0, (z, _d, zone, part) => { first = z; firstZone = zone; firstPart = part; });
-    const points: number[] = [origin.x, origin.y - 0.15, origin.z];
+    const m = this.muzzle(origin, dir);
+    const points: number[] = [m.x, m.y, m.z];
     if (!first) {
       const at = this.impactPoint(origin, dir);
       points.push(at.x, at.y, at.z);
@@ -757,7 +795,8 @@ export class Game {
       add(z, w.stats.damage, 'koerper', 'koerper');
     }
     const end = origin.clone().addScaledVector(d, cone.range);
-    this.emit({ kind: 'effekt', type: 'strahl', points: [origin.x, origin.y - 0.15, origin.z, end.x, end.y, end.z, cone.deg], player: s.index, weapon: w.id });
+    const m = this.muzzle(origin, d);
+    this.emit({ kind: 'effekt', type: 'strahl', points: [m.x, m.y, m.z, end.x, end.y, end.z, cone.deg], player: s.index, weapon: w.id });
   }
 
   /** Schwerkraft-Wirbel: ziehen Zombies an, töten sie im Kern; Boss nimmt einmalig Schaden. */
@@ -1156,7 +1195,12 @@ export class Game {
     if (b.phase === 'dreht') {
       // wechselnde Waffen-Silhouette über der Kiste
       this.boxWeaponMesh.visible = true;
-      this.boxWeaponMesh.scale.z = 0.5 + ((this.now * 7) % 1);
+      // beim Drehen wechseln die gezeigten Waffen
+      this.boxCycle -= dt;
+      if (this.boxCycle <= 0) {
+        this.boxCycle = 0.15;
+        this.setBoxWeapon(WEAPON_IDS[Math.floor(Math.random() * WEAPON_IDS.length)]);
+      }
       this.boxWeaponMesh.rotation.y += dt * 4;
       if (b.timer <= 0 && this.role !== 'gast') {
         const owner = this.slots[b.owner];
@@ -1168,7 +1212,7 @@ export class Game {
           this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: b.owner });
         } else {
           b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
-          this.boxWeaponMesh.scale.z = WEAPON_IDS.indexOf(res) * 0.05 + 0.6;
+          this.setBoxWeapon(res);
           this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: b.owner });
         }
       }
