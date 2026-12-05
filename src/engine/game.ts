@@ -12,7 +12,7 @@ import type { PhysicsWorld } from './physics';
 import { Player } from './player';
 import { ZombieSystem, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { WeaponView } from './weapon-view';
-import { SnapshotInterpolator, type NetMsg } from '../logic/net-protocol';
+import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7 } as const;
@@ -66,6 +66,7 @@ export interface HudState {
   device: 'maus' | 'controller';
   gameOver: boolean;
   lowHealth: boolean;
+  reloadKey: string;
 }
 
 const PAD_NAMES: Record<number, string> = {
@@ -101,6 +102,7 @@ export class Game {
   private readonly avatars = new Map<number, THREE.Group>();
   private readonly interp = new SnapshotInterpolator(0.1);
   private lastSnap: Extract<NetMsg, { t: 'snap' }> | null = null;
+  private localSwitchGraceUntil = 0;
 
   private readonly limiter = new BoardRewardLimiter();
   private readonly raycaster = new THREE.Raycaster();
@@ -162,7 +164,8 @@ export class Game {
       this.worldMeshes.push(m);
     });
 
-    this.box = new MysteryBox(Math.max(1, level.data.boxSpots.length));
+    const startSpot = Math.max(0, level.data.boxSpotZones.findIndex((z) => this.openZones.has(z)));
+    this.box = new MysteryBox(Math.max(1, level.data.boxSpots.length), startSpot);
     const boxMat = new THREE.MeshLambertMaterial({ color: 0x3d2a17, emissive: 0x2a1c05 });
     this.boxMesh = new THREE.Group();
     const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 0.6), boxMat);
@@ -303,7 +306,12 @@ export class Game {
       device: s.input.device,
       gameOver: this.gameOver,
       lowHealth: s.player.health < 40,
+      reloadKey: keyLabel('nachladen', s.input.device, this.bindingsOf(s)),
     };
+  }
+
+  private bindingsOf(s: Slot): typeof DEFAULT_BINDINGS {
+    return (s.input as { bindings?: typeof DEFAULT_BINDINGS }).bindings ?? DEFAULT_BINDINGS;
   }
 
   private inputOf(s: Slot): PlayerInput {
@@ -361,8 +369,9 @@ export class Game {
       if (ids.length > 0 && (ids.length !== ls.weapons.length || ids.some((id, i) => ls.weapons[i]?.id !== id))) {
         ls.weapons = ids.map((id) => ls.weapons.find((w) => w.id === id) ?? new WeaponState(id));
       }
-      if (me.held !== ls.held && ls.weapons[me.held]) {
-        ls.held = me.held;
+      const held = resolveHeld(ls.held, me.held, this.now, this.localSwitchGraceUntil);
+      if (held !== ls.held && ls.weapons[held]) {
+        ls.held = held;
         this.view.setWeapon(ls.weapons[ls.held].id);
       }
       const w = ls.weapons[ls.held];
@@ -411,12 +420,14 @@ export class Game {
     const inp = this.inputOf(s);
     s.player.update(dt, inp);
     this.physics.step(dt);
+    if (!s.player.dead) this.applyAimAssist(s, dt);
     if (!s.player.dead) {
       // Mündungsfeuer und Wechsel sofort zeigen; Treffer rechnet der Host
       const w = s.weapons[s.held];
       w.update(this.now);
       if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
         s.held = (s.held + 1) % s.weapons.length;
+        this.localSwitchGraceUntil = this.now + LOCAL_SWITCH_GRACE_SEC;
         this.view.setWeapon(s.weapons[s.held].id);
       } else {
         const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
@@ -679,7 +690,7 @@ export class Game {
   }
 
   private promptFor(s: Slot): string | null {
-    const key = keyLabel('benutzen', s.input.device);
+    const key = keyLabel('benutzen', s.input.device, this.bindingsOf(s));
     const p = s.player.position;
     if (this.nearBox(p)) {
       const b = this.boxState;
@@ -735,6 +746,11 @@ export class Game {
 
   openZone(zone: string, by = -1) {
     if (this.openZones.has(zone)) return;
+    const door = this.level.doors.get(zone)?.mesh;
+    if (door) {
+      const i = this.worldMeshes.indexOf(door);
+      if (i >= 0) this.worldMeshes.splice(i, 1); // sonst blockiert die offene Tür weiter Schüsse
+    }
     this.level.openZone(zone);
     this.openZones.add(zone);
     if (by >= 0) this.emit({ kind: 'kauf', player: by, what: `zone:${zone}` });
@@ -756,7 +772,7 @@ export class Game {
       this.boxWeaponMesh.rotation.y += dt * 4;
       if (b.timer <= 0 && this.role !== 'gast') {
         const owner = this.slots[b.owner];
-        const res = this.box.roll(Math.random, owner ? owner.weapons.map((w) => w.id) : []);
+        const res = this.box.roll(Math.random, owner ? owner.weapons.map((w) => w.id) : [], (i) => this.openZones.has(this.level.data.boxSpotZones[i]));
         if (res === 'umzug') {
           if (owner) owner.wallet.points += this.box.cost; // Geld zurück
           b.phase = 'umzug'; b.timer = 3; b.weapon = null;

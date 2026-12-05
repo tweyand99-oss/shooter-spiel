@@ -187,3 +187,21 @@ export class SnapshotInterpolator {
     return out;
   }
 }
+
+/** Gast: verwirft Schnappschüsse, die älter sind als der zuletzt übernommene (Pakete kommen ungeordnet). */
+export class TickFilter {
+  private last = -1;
+  accept(tick: number): boolean {
+    if (tick <= this.last) return false;
+    this.last = tick;
+    return true;
+  }
+}
+
+/** Zeit, in der der Gast nach eigenem Waffenwechsel die Angabe des Hosts ignoriert (Laufzeit hin und zurück). */
+export const LOCAL_SWITCH_GRACE_SEC = 0.3;
+
+/** Welche Waffe der Gast hält: kurz nach eigenem Wechsel die eigene, sonst die des Hosts. */
+export function resolveHeld(localHeld: number, hostHeld: number, nowSec: number, graceUntilSec: number): number {
+  return nowSec < graceUntilSec ? localHeld : hostHeld;
+}

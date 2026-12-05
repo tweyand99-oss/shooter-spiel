@@ -333,7 +333,9 @@ export class ZombieSystem {
         if (!nearest) { z.agent?.resetMoveTarget(); break; }
         // Läuft er auf ein geschlossenes Fenster zu? Dann erst Bretter runter.
         for (const b of this.barricades) {
-          if (!b.barricade.isOpen && flat(pos, b.pos) < 0.9) {
+          // nur wenn er draußen steht (Seite gegenüber dem Hausinneren)
+          const outside = (pos.x - b.pos.x) * (b.inside.x - b.pos.x) + (pos.z - b.pos.z) * (b.inside.z - b.pos.z) < 0;
+          if (outside && !b.barricade.isOpen && flat(pos, b.pos) < 0.9) {
             z.target = b;
             z.state = 'reisst';
             z.tearTimer = 0;

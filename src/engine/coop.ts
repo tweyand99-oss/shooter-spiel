@@ -1,4 +1,4 @@
-import { packActions } from '../logic/net-protocol';
+import { packActions, TickFilter } from '../logic/net-protocol';
 import type { PlayerInput } from '../logic/input-map';
 import type { Game, GameEvent } from './game';
 import type { NetSession, RemoteInput } from './net';
@@ -39,8 +39,9 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
 export function attachGuest(game: Game, net: NetSession, input: PlayerInput, onHostLeft: () => void) {
   let seq = 0;
   let pendingPressed = 0;
+  const ticks = new TickFilter();
   net.onMessage((m) => {
-    if (m.t === 'snap') game.applySnapshot(m, performance.now() / 1000);
+    if (m.t === 'snap') { if (ticks.accept(m.tick)) game.applySnapshot(m, performance.now() / 1000); }
     else if (m.t === 'event') game.applyNetEvent(m.kind, (m.data ?? {}) as Record<string, unknown>);
   });
   setInterval(() => {

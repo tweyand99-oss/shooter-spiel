@@ -12,6 +12,8 @@ export interface MapData {
   zombieSpawns: { pos: Vec3; zone: string }[];
   barricades: { id: string; pos: Vec3; rot: number }[];
   boxSpots: Vec3[];
+  /** Zone je Kistenplatz (aus `waffenkiste_<zone>`, sonst die kostenlose Startzone). */
+  boxSpotZones: string[];
   lava: { pos: Vec3; radius: number }[];
   zones: { id: string; cost: number }[];
 }
@@ -25,7 +27,8 @@ const copy = (v: Vec3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
  * Blender-Endungen wie „.001“ werden abgeschnitten.
  */
 export function parseMarkers(nodes: MarkerNode[]): MapData {
-  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], lava: [], zones: [] };
+  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], boxSpotZones: [], lava: [], zones: [] };
+  const boxNames: string[] = [];
 
   for (const node of nodes) {
     const name = node.name.toLowerCase().replace(/\.\d+$/, '');
@@ -40,6 +43,7 @@ export function parseMarkers(nodes: MarkerNode[]): MapData {
       d.barricades.push({ id: name, pos: copy(node.position), rot: node.rotationY });
     } else if (name.startsWith('waffenkiste_')) {
       d.boxSpots.push(copy(node.position));
+      boxNames.push(name.slice('waffenkiste_'.length));
     } else if (name.startsWith('lava_')) {
       d.lava.push({ pos: copy(node.position), radius: node.scale.x });
     } else if (name.startsWith('zone_')) {
@@ -49,5 +53,10 @@ export function parseMarkers(nodes: MarkerNode[]): MapData {
   }
 
   if (d.playerStarts.length === 0) throw new Error('Karte hat keinen Spielerstart');
+  const freeZone = d.zones.find((z) => z.cost === 0)?.id ?? 'strasse';
+  d.boxSpotZones = boxNames.map((rest) => {
+    const z = d.zones.find((zz) => rest === zz.id || rest.startsWith(zz.id + '_'));
+    return z ? z.id : freeZone;
+  });
   return d;
 }

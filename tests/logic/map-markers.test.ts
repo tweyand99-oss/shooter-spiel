@@ -44,3 +44,8 @@ test('unbekannte Namen werden ignoriert', () => {
 test('Karte ohne Spielerstart wirft einen Fehler', () => {
   expect(() => parseMarkers([n('zombie_spawn_strasse_1')])).toThrow('Karte hat keinen Spielerstart');
 });
+
+test('Prüfung #5: Kistenplätze kennen ihre Zone', () => {
+  const d = parseMarkers([...base, n('zone_strasse_0'), n('zone_haus_links_750'), n('waffenkiste_haus_links'), n('waffenkiste_strasse'), n('waffenkiste_x')]);
+  expect(d.boxSpotZones).toEqual(['haus_links', 'strasse', 'strasse']);
+});

@@ -37,6 +37,9 @@ export class InputManager implements PlayerInput {
   private pad: Gamepad | null = null;
   private padIndex: number | null = null;
   private hadLock = false;
+  /** Nach releaseAll: Controller-Knöpfe, die erst losgelassen werden müssen. */
+  private padSuppressed = new Set<number>();
+  private suppressPending = false;
   private lostCbs: (() => void)[] = [];
   private connCbs: (() => void)[] = [];
   private focusCbs: (() => void)[] = [];
@@ -102,10 +105,16 @@ export class InputManager implements PlayerInput {
     const pb = this.pad?.buttons ?? [];
     let padActive = false;
 
+    const btnDown = (i: number) => { const b = pb[i]; return !!b && (b.pressed || b.value > TRIGGER_THRESHOLD); };
+    if (this.suppressPending) {
+      pb.forEach((_, i) => { if (btnDown(i)) this.padSuppressed.add(i); });
+      this.suppressPending = false;
+    }
+    for (const i of [...this.padSuppressed]) if (!btnDown(i)) this.padSuppressed.delete(i);
     for (const a of ACTIONS) {
       let isDown = this.keys.has(this.bindings.keyboard[a]);
-      const b = pb[this.bindings.gamepad[a]];
-      if (b && (b.pressed || b.value > TRIGGER_THRESHOLD)) { isDown = true; padActive = true; }
+      const gi = this.bindings.gamepad[a];
+      if (btnDown(gi) && !this.padSuppressed.has(gi)) { isDown = true; padActive = true; }
       if (isDown) this.down.add(a);
     }
     if (this.wheelPulse) { this.down.add('waffeWechseln'); this.wheelPulse = false; }
@@ -157,6 +166,7 @@ export class InputManager implements PlayerInput {
     this.wheelPulse = false;
     this.moveOut = [0, 0];
     this.lookOut = [0, 0];
+    this.suppressPending = true; // gerade gehaltene Controller-Knöpfe erst nach Loslassen wieder werten
   }
 
   /** Vibration, falls Browser und Controller sie unterstützen. */

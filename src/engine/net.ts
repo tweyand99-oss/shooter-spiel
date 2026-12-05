@@ -7,6 +7,10 @@ export const JOIN_TIMEOUT_MS = 15_000;
 export const SILENCE_TIMEOUT_MS = 6_000;
 const PEER_PREFIX = 'glutfeld-';
 const FAIL = () => new Error('Verbindung fehlgeschlagen');
+export const BUSY_TEXT = 'Raum ist besetzt – dort läuft schon ein Spiel.';
+const BUSY = () => new Error(BUSY_TEXT);
+/** Ein Byte 0 = Lebenszeichen (hält die Verbindung offen, solange noch geladen wird). */
+const HEARTBEAT = new Uint8Array([0]).buffer;
 
 export type NetBackend = 'peerjs' | 'lokal';
 
@@ -44,7 +48,14 @@ export class NetSession {
   private joinCbs: (() => void)[] = [];
   private leftCbs: (() => void)[] = [];
 
-  constructor(readonly backend: NetBackend = 'peerjs') {
+  private readonly silenceMs: number;
+  private readonly keepaliveMs: number;
+  private keepalive: ReturnType<typeof setInterval> | null = null;
+  private hadGuest = false;
+
+  constructor(readonly backend: NetBackend = 'peerjs', opts: { silenceMs?: number; keepaliveMs?: number } = {}) {
+    this.silenceMs = opts.silenceMs ?? SILENCE_TIMEOUT_MS;
+    this.keepaliveMs = opts.keepaliveMs ?? 1000;
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => { try { this.send({ t: 'bye' }); } catch { /* egal */ } });
     }
@@ -76,9 +87,9 @@ export class NetSession {
     const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(FAIL()), timeoutMs); });
     try {
       await Promise.race([attempt, timeout]);
-    } catch {
+    } catch (e) {
       this.close();
-      throw FAIL();
+      throw e instanceof Error && e.message === BUSY_TEXT ? e : FAIL();
     } finally {
       clearTimeout(timer);
     }
@@ -87,6 +98,8 @@ export class NetSession {
   close() {
     if (this.watchdog) clearInterval(this.watchdog);
     this.watchdog = null;
+    if (this.keepalive) clearInterval(this.keepalive);
+    this.keepalive = null;
     this.link?.close();
     this.link = null;
     this.peer?.destroy();
@@ -102,6 +115,7 @@ export class NetSession {
     const b = await toBuffer(raw);
     if (!b) return;
     this.lastHeard = performance.now();
+    if (b.byteLength === 1 && new Uint8Array(b)[0] === 0) return; // nur Lebenszeichen
     let m: NetMsg;
     try { m = decode(b); } catch { return; }
     if (m.t === 'bye') { this.peerLeft(); return; }
@@ -114,9 +128,12 @@ export class NetSession {
     this.leftFired = false;
     this.lastHeard = performance.now();
     if (this.watchdog) clearInterval(this.watchdog);
+    if (this.role === 'host') this.hadGuest = true;
+    if (this.keepalive) clearInterval(this.keepalive);
+    this.keepalive = setInterval(() => { if (this.connected) this.link?.sendReliable(HEARTBEAT); }, this.keepaliveMs);
     this.watchdog = setInterval(() => {
-      if (this.connected && performance.now() - this.lastHeard > SILENCE_TIMEOUT_MS) this.peerLeft();
-    }, 1000);
+      if (this.connected && performance.now() - this.lastHeard > this.silenceMs) this.peerLeft();
+    }, Math.min(1000, this.silenceMs / 4));
     if (this.role === 'host') this.joinCbs.forEach((cb) => cb());
   }
 
@@ -135,7 +152,9 @@ export class NetSession {
     this.bc = new BroadcastChannel(PEER_PREFIX + this.code);
     const bc = this.bc;
     bc.onmessage = (e) => {
-      if (e.data === 'hallo' && !this.connected) {
+      if (e.data === 'hallo' && this.hadGuest) {
+        bc.postMessage('besetzt');
+      } else if (e.data === 'hallo' && !this.connected) {
         bc.postMessage('willkommen');
         this.established(this.localLink(bc));
       } else if (e.data instanceof ArrayBuffer) {
@@ -146,11 +165,13 @@ export class NetSession {
   }
 
   private joinLocal(code: string): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const bc = new BroadcastChannel(PEER_PREFIX + code);
       this.bc = bc;
       bc.onmessage = (e) => {
-        if (e.data === 'willkommen' && !this.connected) {
+        if (e.data === 'besetzt' && !this.connected) {
+          reject(BUSY());
+        } else if (e.data === 'willkommen' && !this.connected) {
           this.established(this.localLink(bc));
           resolve();
         } else if (e.data instanceof ArrayBuffer) {
@@ -183,7 +204,11 @@ export class NetSession {
           if (!this.connected) reject(FAIL());
         });
         peer.on('connection', (conn) => {
-          if (this.connected && conn.label === 'zuverlaessig') { conn.close(); return; } // nur ein Gast
+          if (this.hadGuest || (this.connected && conn.label === 'zuverlaessig')) {
+            // Spiel läuft schon: höflich ablehnen
+            conn.on('open', () => { if (conn.label === 'zuverlaessig') void conn.send('besetzt'); setTimeout(() => conn.close(), 500); });
+            return;
+          }
           conn.on('data', (d) => void this.receive(d));
           conn.on('close', () => { if (conn === reliable) this.peerLeft(); });
           conn.on('open', () => {
@@ -207,7 +232,7 @@ export class NetSession {
         const fast = peer.connect(PEER_PREFIX + code, { ...opts, label: 'schnell', reliable: false });
         let open = 0;
         for (const c of [reliable, fast]) {
-          c.on('data', (d) => void this.receive(d));
+          c.on('data', (d) => { if (d === 'besetzt') reject(BUSY()); else void this.receive(d); });
           c.on('error', () => reject(FAIL()));
           c.on('open', () => {
             if (++open === 2) { this.established(this.peerLink(reliable, fast)); resolve(); }

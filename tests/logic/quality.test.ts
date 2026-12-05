@@ -46,3 +46,18 @@ test('Voreinstellungen entsprechen dem Plan', () => {
   expect(QUALITY_PRESETS.mittel).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 512, drawDistance: 90, maxDecals: 60 });
   expect(QUALITY_PRESETS.hoch).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 1024, drawDistance: 120, maxDecals: 150 });
 });
+
+test('Prüfung #8: eine Stufe, die schon gescheitert ist, wird nicht ständig neu versucht', () => {
+  const q = new AutoQuality('niedrig');
+  // niedrig läuft flüssig → nach 10 s hoch auf mittel
+  for (let t = 0; t < 10.2; t += 0.1) q.update(60, 0.1);
+  expect(q.current).toBe('mittel');
+  // mittel ruckelt → nach 3 s zurück auf niedrig
+  for (let t = 0; t < 3.2; t += 0.1) q.update(40, 0.1);
+  expect(q.current).toBe('niedrig');
+  // niedrig wieder flüssig: in der nächsten Minute kein erneuter Versuch
+  let changes = 0;
+  let last = q.current;
+  for (let t = 0; t < 60; t += 0.1) { const l = q.update(60, 0.1); if (l !== last) { changes++; last = l; } }
+  expect(changes).toBe(0);
+});

@@ -62,7 +62,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
 }
 
 /** Grundszene: Boden, Himmel-Farbverlauf, schwacher Nebel, Licht. */
-export function createBaseScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; sun: THREE.DirectionalLight } {
+export function createBaseScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; ground: THREE.Mesh } {
   const scene = new THREE.Scene();
   const horizon = new THREE.Color(0x6b4a5c); // Abenddämmerung
   scene.fog = new THREE.FogExp2(horizon, 0.015);
@@ -103,5 +103,5 @@ export function createBaseScene(): { scene: THREE.Scene; camera: THREE.Perspecti
   const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 500);
   camera.position.set(0, 1.6, 8);
   camera.lookAt(0, 1.2, 0);
-  return { scene, camera, sun };
+  return { scene, camera, sun, ground };
 }

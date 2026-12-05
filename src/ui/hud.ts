@@ -1,5 +1,4 @@
 import type { HudState } from '../engine/game';
-import { keyLabel } from '../engine/game';
 
 /** Anzeige im Spiel: Bildrand bei wenig Leben, Munition, Punkte, Runde, Hinweise. */
 export class Hud {
@@ -59,7 +58,7 @@ export class Hud {
     this.roundEl.title = `Runde ${s.round}`;
     this.roundEl.classList.toggle('pause', s.roundPause);
 
-    const reloadHint = s.ammo === 0 && s.reserve > 0 && !s.reloading ? ` · ${keyLabel('nachladen', s.device)} Nachladen` : '';
+    const reloadHint = s.ammo === 0 && s.reserve > 0 && !s.reloading ? ` · ${s.reloadKey} Nachladen` : '';
     this.ammoEl.innerHTML = `<span class="waffe">${s.weapon}</span><span class="zahl">${s.reloading ? 'Nachladen …' : `${s.ammo} <small>/ ${s.reserve}</small>`}</span><span class="tipp">${reloadHint}</span>`;
     this.ammoEl.classList.toggle('leer', s.ammo === 0);
 

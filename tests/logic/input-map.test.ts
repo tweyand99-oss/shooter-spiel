@@ -118,3 +118,20 @@ test('Tastatur-Bewegung ist normalisiert', () => {
   expect(x).toBeGreaterThan(0);
   expect(y).toBeGreaterThan(0);
 });
+
+test('Prüfung #11: nach releaseAll zählt ein noch gehaltener Controller-Knopf nicht als neuer Druck', () => {
+  const win = new EventTarget();
+  const btn = (on: boolean) => Array.from({ length: 17 }, (_, i) => ({ pressed: on && i === 0, value: on && i === 0 ? 1 : 0 }));
+  let pads: unknown[] = [{ index: 0, connected: true, axes: [0, 0, 0, 0], buttons: btn(true) }];
+  const input = new InputManager({ target: win, getGamepads: () => pads as Gamepad[] });
+  input.update(1 / 60);
+  input.releaseAll(); // z. B. Menü mit A bestätigt
+  input.update(1 / 60);
+  expect(input.pressed('springen')).toBe(false);
+  expect(input.isDown('springen')).toBe(false);
+  pads = [{ index: 0, connected: true, axes: [0, 0, 0, 0], buttons: btn(false) }];
+  input.update(1 / 60);
+  pads = [{ index: 0, connected: true, axes: [0, 0, 0, 0], buttons: btn(true) }];
+  input.update(1 / 60);
+  expect(input.pressed('springen')).toBe(true);
+});

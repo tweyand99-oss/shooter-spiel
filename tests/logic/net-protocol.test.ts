@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { encode, decode, makeRoomCode, ROOM_ALPHABET, packActions, unpackActions, SnapshotInterpolator, type NetMsg } from '../../src/logic/net-protocol';
+import { encode, decode, makeRoomCode, ROOM_ALPHABET, packActions, unpackActions, SnapshotInterpolator, TickFilter, resolveHeld, type NetMsg } from '../../src/logic/net-protocol';
 
 // nur in float32 exakt darstellbare Werte, damit Gleichheit gilt
 const input: NetMsg = { t: 'input', seq: 77, move: [0.5, -1], look: [1.25, -0.5], actions: 0b1010, pressed: 0b10, p: [1.5, 0, -3.25], crouched: true };
@@ -44,4 +44,18 @@ test('Interpolation mit Verzögerung zwischen zwei Schnappschüssen', () => {
   ip.push(1.05, [{ id: 1, p: [1, 0, 0], s: 4, hp: 100 }]);
   const m = ip.sample(1.125); // Darstellungszeit 1.025 → Mitte
   expect(m.get(1)!.p[0]).toBeCloseTo(0.5);
+});
+
+test('Prüfung #6: veraltete Schnappschüsse werden verworfen', () => {
+  const f = new TickFilter();
+  expect(f.accept(5)).toBe(true);
+  expect(f.accept(7)).toBe(true);
+  expect(f.accept(6)).toBe(false);
+  expect(f.accept(7)).toBe(false);
+  expect(f.accept(8)).toBe(true);
+});
+
+test('Prüfung #7: gehaltene Waffe vom Host wird kurz nach eigenem Wechsel ignoriert', () => {
+  expect(resolveHeld(1, 0, 10.0, 10.3)).toBe(1); // eigener Wechsel vor < 300 ms → lokal bleibt
+  expect(resolveHeld(1, 0, 10.4, 10.3)).toBe(0); // danach gilt der Host
 });

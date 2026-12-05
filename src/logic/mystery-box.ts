@@ -14,14 +14,18 @@ const ALL = Object.keys(WEAPONS) as WeaponId[];
 /** Waffenkiste: zufällige Waffe nach Stufen-Gewichtung, zieht gelegentlich um. */
 export class MysteryBox {
   readonly cost = BOX_COST;
-  spotIndex = 0;
+  spotIndex: number;
   private rollsHere = 0;
 
-  constructor(private readonly spotCount: number) {}
+  constructor(private readonly spotCount: number, startIndex = 0) {
+    this.spotIndex = startIndex;
+  }
 
-  roll(rng: () => number, current: WeaponId[]): WeaponId | 'umzug' {
-    if (this.rollsHere >= MIN_ROLLS_BEFORE_MOVE && this.spotCount > 1 && rng() < MOVE_CHANCE) {
-      this.spotIndex = (this.spotIndex + 1) % this.spotCount;
+  /** isOpen(i): darf die Kiste zu Platz i umziehen (Zone gekauft)? */
+  roll(rng: () => number, current: WeaponId[], isOpen: (i: number) => boolean = () => true): WeaponId | 'umzug' {
+    const next = this.nextOpenSpot(isOpen);
+    if (this.rollsHere >= MIN_ROLLS_BEFORE_MOVE && next !== null && rng() < MOVE_CHANCE) {
+      this.spotIndex = next;
       this.rollsHere = 0;
       return 'umzug';
     }
@@ -40,6 +44,14 @@ export class MysteryBox {
     }
     const inTier = pool.filter((w) => WEAPONS[w].tier === tier);
     return inTier[Math.min(inTier.length - 1, Math.floor(rng() * inTier.length))];
+  }
+
+  private nextOpenSpot(isOpen: (i: number) => boolean): number | null {
+    for (let k = 1; k < this.spotCount; k++) {
+      const i = (this.spotIndex + k) % this.spotCount;
+      if (isOpen(i)) return i;
+    }
+    return null;
   }
 }
 

@@ -54,3 +54,23 @@ test('Umzug wechselt reihum den Platz und setzt den Zähler zurück', () => {
   expect(box.roll(always, [])).toBe('umzug');
   expect(box.spotIndex).toBe(0);
 });
+
+test('Prüfung #5: Umzug nur an Plätze in offenen Zonen', () => {
+  const always = () => 0;
+  const box = new MysteryBox(3, 2); // Start auf Platz 2
+  expect(box.spotIndex).toBe(2);
+  const open = (i: number) => i !== 0; // Platz 0 liegt in einem verschlossenen Haus
+  for (let i = 0; i < 4; i++) box.roll(always, [], open);
+  expect(box.roll(always, [], open)).toBe('umzug');
+  expect(box.spotIndex).toBe(1); // 0 übersprungen
+  for (let i = 0; i < 4; i++) box.roll(always, [], open);
+  expect(box.roll(always, [], open)).toBe('umzug');
+  expect(box.spotIndex).toBe(2);
+});
+
+test('Prüfung #5: kein Umzug, wenn kein anderer offener Platz existiert', () => {
+  const always = () => 0;
+  const box = new MysteryBox(3, 2);
+  const onlyTwo = (i: number) => i === 2;
+  for (let i = 0; i < 10; i++) expect(box.roll(always, [], onlyTwo)).not.toBe('umzug');
+});

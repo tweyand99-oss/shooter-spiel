@@ -37,6 +37,8 @@ export class AutoQuality {
   private lowSec = 0;
   private highSec = 0;
   private sinceChangeSec = Infinity;
+  /** Stufen, die schon einmal ruckelten – darauf wird nicht wieder hochgestuft. */
+  private readonly failed = new Set<QualityLevel>();
 
   constructor(start: QualityLevel) {
     this.level = start;
@@ -64,8 +66,9 @@ export class AutoQuality {
 
     const i = ORDER.indexOf(this.level);
     if (this.lowSec + EPS >= AUTO_QUALITY.downAfterSec && i > 0) {
+      this.failed.add(this.level);
       this.change(ORDER[i - 1]);
-    } else if (this.highSec + EPS >= AUTO_QUALITY.upAfterSec && i < ORDER.length - 1) {
+    } else if (this.highSec + EPS >= AUTO_QUALITY.upAfterSec && i < ORDER.length - 1 && !this.failed.has(ORDER[i + 1])) {
       this.change(ORDER[i + 1]);
     }
     return this.level;

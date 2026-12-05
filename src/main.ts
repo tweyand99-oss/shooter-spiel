@@ -4,7 +4,7 @@ import { InputManager } from './engine/input';
 import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
-import { NetSession, RemoteInput, type NetBackend } from './engine/net';
+import { NetSession, RemoteInput, BUSY_TEXT, type NetBackend } from './engine/net';
 import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
 import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
@@ -20,7 +20,7 @@ const canvas = document.getElementById('spiel') as HTMLCanvasElement;
 const fpsEl = document.getElementById('fps') as HTMLDivElement;
 
 const renderer = createRenderer(canvas);
-const { scene, camera, sun } = createBaseScene();
+const { scene, camera, sun, ground } = createBaseScene();
 scene.add(camera); // Waffe hängt an der Kamera
 Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
 sun.shadow.camera.updateProjectionMatrix();
@@ -87,6 +87,7 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   const physics = await initPhysics();
   const level = await buildLevel(buildGrayboxMap(), physics);
   scene.add(level.scene);
+  ground.removeFromParent(); // die Karte hat ihren eigenen Boden (sonst flimmert es)
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
   g.aimAssist = settings.aimAssist;
   g.zombies.lowQuality = quality === 'niedrig';
@@ -206,9 +207,12 @@ async function joinFlow(code: string) {
   menu.show('Koop beitreten', { text: `Verbinde mit Raum ${code} …` });
   try {
     await net.join(code);
-  } catch {
-    menu.show('Verbindung fehlgeschlagen', {
-      text: 'Der Raum wurde nicht gefunden oder das Netz lässt keine Direktverbindung zu (häufig bei Mobilfunk-Internet).',
+  } catch (e) {
+    const busy = e instanceof Error && e.message === BUSY_TEXT;
+    menu.show(busy ? 'Raum ist besetzt' : 'Verbindung fehlgeschlagen', {
+      text: busy
+        ? 'In diesem Raum läuft schon ein Spiel. Der Host muss einen neuen Raum öffnen.'
+        : 'Der Raum wurde nicht gefunden oder das Netz lässt keine Direktverbindung zu (häufig bei Mobilfunk-Internet).',
       buttons: [
         { label: 'Erneut versuchen', id: 'fehler-erneut', onClick: () => void joinFlow(code) },
         { label: 'Alleine spielen', id: 'fehler-solo', onClick: () => void startSolo() },
@@ -265,6 +269,20 @@ input.onControllerLost(() => {
 input.onControllerConnected(() => { if (menu.isOpen && game) hud.toast('Controller verbunden', 2); });
 
 // --- Spielschleife -------------------------------------------------------------
+let lastSimAt = performance.now();
+function simulate(dt: number) {
+  lastSimAt = performance.now();
+  remote?.update();
+  game!.update(dt);
+}
+// Koop: Ist der Tab verdeckt, liefert der Browser keine Bilder mehr – das Spiel muss trotzdem
+// weiterlaufen (der Mitspieler spielt ja weiter). Dann rechnet ein Zeitgeber weiter.
+setInterval(() => {
+  if (!game || (mode !== 'host' && mode !== 'gast')) return;
+  const since = performance.now() - lastSimAt;
+  if (since > 150) { input.update(0); simulate(Math.min(since / 1000, 0.1)); }
+}, 50);
+
 let last = performance.now();
 let lastFpsUpdate = 0;
 function frame(now: number) {
@@ -279,7 +297,7 @@ function frame(now: number) {
     else if (!menu.isOpen && input.pressed('pause')) openPause();
 
     if (mode === 'solo' && paused) game.updateView(0);
-    else { remote?.update(); game.update(dt); }
+    else simulate(dt);
 
     const hs = game.hud();
     hud.update(hs, dt, game.localIndex);
