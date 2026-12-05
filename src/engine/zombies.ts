@@ -170,6 +170,15 @@ export class ZombieSystem {
     this.hazardCbs.forEach((cb) => cb(h));
   }
 
+  /** Ziel neu anfordern, nachdem der Zombie versetzt wurde (Teleport löscht das Ziel des Agenten). */
+  repath(z: Zombie) {
+    if (!z.agent || z.state === 'tot') return;
+    const t = z.target;
+    if (z.state === 'zumFenster' && t) z.agent.requestMoveTarget(t.outside);
+    else if ((z.state === 'durch' || z.state === 'reisst') && t) z.agent.requestMoveTarget(z.state === 'durch' ? t.inside : t.outside);
+    else if (z.state === 'jagt') z.retargetTimer = 0;
+  }
+
   /** Frost: Zombie für `sec` Sekunden auf `factor` seines Tempos bremsen. */
   slow(z: Zombie, factor: number, sec: number) {
     if (z.state === 'tot') return;

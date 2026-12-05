@@ -93,7 +93,7 @@ test('Blitzspule springt auf 5 weitere, nie doppelt, nicht durch die Mauer (RF2)
   });
   expect(r.first).toBe(true);
   expect(r.others).toBe(5);
-  expect(r.hits).toBe(6);
+  expect(r.hits).toBe(1); // ein Treffer-Ereignis pro Schuss
   expect(r.wall).toBe(false);
 });
 
@@ -209,4 +209,53 @@ test('Effekte: Blitz und Wirbel erscheinen und verschwinden wieder', async ({ pa
   expect(r.blitz).toBe(true);
   expect(r.wirbel).toBe(true);
   expect(r.after).toBe(false);
+});
+
+test('Prüfung Waffen #1: vom Wirbel gezogene Zombies laufen danach weiter', async ({ page }) => {
+  const moved = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    g.local.player.teleport(6, 0, 0);
+    // Zombie auf dem Weg zum Fenster (Zustand „zumFenster“ – sucht sein Ziel nicht von selbst neu)
+    const b = g.barricadeSpots[0];
+    const z = g.zombies.spawn({ x: b.outside.x + (b.outside.x - b.inside.x) * 4, y: 0, z: b.outside.z + (b.outside.z - b.inside.z) * 4 }, 1e6, 'gehen', b);
+    w.__step(30);
+    if (z.state !== 'zumFenster') throw new Error('Zustand ' + z.state);
+    // Wirbel 2,5 m neben dem Zombie, läuft gleich aus (Zombie bleibt im Zugring)
+    g.vortices.push({ x: z.position.x + 2.5, z: z.position.z, left: 0.3, owner: 0, bossHit: new Set() });
+    w.__step(30);
+    const a = { x: z.position.x, z: z.position.z };
+    w.__step(120);
+    return { state: z.state, d: Math.hypot(z.position.x - a.x, z.position.z - a.z) };
+  });
+  expect(moved.state).not.toBe('tot');
+  expect(moved.d).toBeGreaterThan(0.5);
+});
+
+test('Prüfung Waffen #3: Strahler meldet einen Treffer pro Schuss, nicht pro Zombie', async ({ page }) => {
+  const n = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player.position;
+    for (const [dx, dz] of [[4, -0.3], [4, 0.3], [5, 0], [6, 0.2]]) w.__z(p.x - dx, p.z + dz);
+    w.__step(1);
+    let treffer = 0;
+    g.onEvent((e: Any) => { if (e.kind === 'treffer') treffer++; });
+    w.__fire('lavawerfer');
+    return treffer;
+  });
+  expect(n).toBe(1);
+});
+
+test('Prüfung Waffen (minor): Explosion wirkt nicht durch die Mauer', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    g.local.player.teleport(-14, 0, 0);
+    const behind = w.__z(-21.5, 0, 100);
+    w.__step(1);
+    w.__fire('kanonenrohr', Math.PI / 2, -0.05); // trifft die Westmauer bei x = −20
+    return behind.hp;
+  });
+  expect(r).toBe(100);
 });

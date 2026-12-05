@@ -146,6 +146,7 @@ export class Game {
   private readonly effects: WeaponEffects;
   /** Zuletzt gezeigter Waffen-Effekt (Tests). */
   lastEffect = '';
+  effectCount = 0;
   /** Aktive Schwerkraft-Wirbel. */
   vortices: { x: number; z: number; left: number; owner: number; bossHit: Set<number> }[] = [];
   /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
@@ -250,7 +251,7 @@ export class Game {
 
   onEvent(cb: (e: GameEvent) => void) { this.eventCbs.push(cb); }
   private emit(e: GameEvent) {
-    if (e.kind === 'effekt') { this.effects.show(e); this.lastEffect = e.type; }
+    if (e.kind === 'effekt') { this.effects.show(e); this.lastEffect = e.type; this.effectCount++; }
     this.eventCbs.forEach((cb) => cb(e));
   }
 
@@ -506,8 +507,7 @@ export class Game {
         }
         break;
       case 'effekt':
-        this.emit({ kind: 'effekt', type: data.type as 'blitz', points: (data.points as number[]) ?? [], player: Number(data.player), weapon: data.weapon as WeaponId });
-        break;
+        break; // die allgemeine Weitergabe unten zeigt ihn (sonst doppelt)
       case 'gefahr':
         this.zombies.hazards.add(data.hazard as 'saeure' | 'brand', { x: Number(data.x), y: 0, z: Number(data.z) }, Number(data.ttl));
         break;
@@ -648,10 +648,12 @@ export class Game {
       case 'explosiv': {
         const at = this.impactPoint(origin, spreadDirections(dir, spread, 1, Math.random)[0]);
         const r = st.splash ?? 3;
+        // Prüfpunkt etwas vor der Aufschlagstelle (Richtung Schütze), damit die getroffene Wand nicht selbst blockiert
+        const probe = at.clone().addScaledVector(at.clone().sub(origin).normalize(), -0.3);
         for (const z of this.zombies.list) {
           if (z.state === 'tot') continue;
           const d = Math.hypot(z.position.x - at.x, z.position.y + 1 - at.y, z.position.z - at.z);
-          if (d <= r) add(z, Math.round(st.damage * (1 - (d / r) * 0.6)), 'koerper', 'koerper');
+          if (d <= r && this.lineOfSight(probe, this.chest(z))) add(z, Math.round(st.damage * (1 - (d / r) * 0.6)), 'koerper', 'koerper');
         }
         this.emit({ kind: 'effekt', type: 'explosion', points: [at.x, at.y, at.z, r], player: s.index, weapon: w.id });
         break;
@@ -667,15 +669,22 @@ export class Game {
       }
     }
 
+    // ein Treffer-Ereignis pro Schuss (Strahler treffen viele Zombies zugleich)
+    let any = false, head = false, killed = false;
     for (const [z, h] of hits) {
       // Wunderwaffen töten den Boss nie auf einen Schlag
       const dmg = z.kind === 'boss' && isWonder(w.id) ? Math.min(h.dmg, z.maxHp * WONDER_BOSS_SHARE) : h.dmg;
       const res = this.zombies.hit(z, h.zone, dmg, s.index, h.part);
       if (res === 'lebt') s.wallet.earn('treffer');
-      this.emit({ kind: 'treffer', player: s.index, kopf: h.zone === 'kopf', kill: res === 'tot' });
-      if (s.index === this.localIndex) this.view.showHitMarker(res === 'tot');
+      any = true;
+      head ||= h.zone === 'kopf';
+      killed ||= res === 'tot';
       if (res === 'lebt' && st.effect === 'frost') this.zombies.slow(z, 0.35, 3);
       if (res === 'lebt' && st.effect === 'brand') this.zombies.burn(z, 30, 3, s.index);
+    }
+    if (any) {
+      this.emit({ kind: 'treffer', player: s.index, kopf: head, kill: killed });
+      if (s.index === this.localIndex) this.view.showHitMarker(killed);
     }
     if (s.index === this.localIndex) this.view.fire();
     this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
@@ -815,15 +824,20 @@ export class Game {
           }
           continue;
         }
-        if (d <= VORTEX.core) {
-          z.vortexTime += dt;
-          if (z.vortexTime >= VORTEX.killSec) this.zombies.hit(z, 'koerper', 1e12, v.owner);
-        } else {
-          const step = Math.min(d - VORTEX.core * 0.5, VORTEX.pull * dt);
+        // Zeit im Wirbel zählt, solange er im Radius ist; getötet wird im Kern
+        z.vortexTime += dt;
+        if (d <= VORTEX.core && z.vortexTime >= VORTEX.killSec) { this.zombies.hit(z, 'koerper', 1e12, v.owner); continue; }
+        if (d > 0.3) {
+          const step = Math.min(d - 0.2, VORTEX.pull * dt);
           const nx = z.position.x + (dx / d) * step, nz = z.position.z + (dz / d) * step;
           z.position.set(nx, z.position.y, nz);
           z.agent?.teleport({ x: nx, y: z.position.y, z: nz });
+          this.zombies.repath(z);
         }
+      }
+      if (v.left <= 0) {
+        // Wirbel vorbei: Zeiten der Überlebenden zurücksetzen (sonst tötet ein späterer Wirbel sofort)
+        for (const z of this.zombies.list) if (Math.hypot(v.x - z.position.x, v.z - z.position.z) <= VORTEX.radius + 0.5) z.vortexTime = 0;
       }
     }
     this.vortices = this.vortices.filter((v) => v.left > 0);

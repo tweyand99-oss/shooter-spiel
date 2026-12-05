@@ -185,4 +185,7 @@ test('RF3 Waffen: Gast feuert die Blitzspule → Host-Zombies sterben, Gast sieh
   await guest.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 0 })));
   await host.waitForFunction(() => (window as Any).__game.game.zombies.list.filter((z: Any) => z.state === 'tot').length === 3, undefined, { timeout: 5000 });
   await guest.waitForFunction(() => (window as Any).__game.lastEffect === 'blitz', undefined, { timeout: 5000 });
+  await guest.waitForTimeout(300);
+  // Prüfung Waffen #2: der Gast zeigt den Effekt genau einmal
+  expect(await guest.evaluate(() => (window as Any).__game.game.effectCount)).toBe(1);
 });
