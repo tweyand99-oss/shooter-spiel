@@ -156,6 +156,21 @@ export class Player {
     }
   }
 
+  /** Fußpunkt direkt setzen (Start, Wiederbeleben, Tests). */
+  teleport(x: number, y: number, z: number): void {
+    const half = this.halfHeight(this.crouched);
+    this.body.setTranslation({ x, y: y + half + MOVE.radius, z }, true);
+    this.position.x = x; this.position.y = y; this.position.z = z;
+    this.vel.x = this.vel.y = this.vel.z = 0;
+  }
+
+  /** Schiebt die Figur weg (z. B. Zombie-Tritt). */
+  push(dx: number, dz: number, speed: number): void {
+    const l = Math.hypot(dx, dz) || 1;
+    this.vel.x += (dx / l) * speed;
+    this.vel.z += (dz / l) * speed;
+  }
+
   takeDamage(n: number): void {
     if (this.dead || n <= 0) return;
     this.health = Math.max(0, this.health - n);

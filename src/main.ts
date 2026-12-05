@@ -3,6 +3,8 @@ import { createRenderer, createBaseScene } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
 import { Player } from './engine/player';
+import { buildLevel } from './engine/map-loader';
+import { buildGrayboxMap } from './engine/graybox-map';
 
 const canvas = document.getElementById('spiel') as HTMLCanvasElement;
 const fpsEl = document.getElementById('fps') as HTMLDivElement;
@@ -13,21 +15,12 @@ const { scene, camera } = createBaseScene();
 camera.rotation.order = 'YXZ';
 
 const physics = await initPhysics();
-physics.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 100, y: 0.5, z: 100 }); // Boden
-
-// Vorläufige Orientierung bis zur Platzhalter-Siedlung (Task 5)
-scene.add(new THREE.GridHelper(200, 100, 0x555555, 0x444444));
-const boxMat = new THREE.MeshLambertMaterial({ color: 0x8a6a4a });
-for (const [x, z, h] of [[-6, -10, 1], [5, -14, 2], [0, -24, 0.4], [9, -6, 1.5]] as const) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, h, 2), boxMat);
-  mesh.position.set(x, h / 2, z);
-  mesh.castShadow = mesh.receiveShadow = true;
-  scene.add(mesh);
-  physics.addStaticBox({ x, y: h / 2, z }, { x: 1, y: h / 2, z: 1 });
-}
+const level = await buildLevel(buildGrayboxMap(), physics);
+scene.add(level.scene);
 
 const input = new InputManager({ target: window, doc: document });
-const player = new Player(physics, { x: 0, y: 0, z: 8 });
+const player = new Player(physics, level.data.playerStarts[0]);
+player.yaw = Math.PI / 2; // Blick die Straße entlang
 
 // --- Pause (Einzelspieler) -------------------------------------------------
 let paused = true;
@@ -86,5 +79,5 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  (window as unknown as { __game: unknown }).__game = { renderer, scene, camera, physics, input, player };
+  (window as unknown as { __game: unknown }).__game = { renderer, scene, camera, physics, input, player, level };
 }
