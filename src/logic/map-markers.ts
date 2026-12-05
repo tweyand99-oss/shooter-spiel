@@ -16,6 +16,8 @@ export interface MapData {
   boxSpotZones: string[];
   lava: { pos: Vec3; radius: number }[];
   zones: { id: string; cost: number }[];
+  /** Gullydeckel: hier kommen Kriecher heraus (immer auf offener Straße). */
+  gullies: Vec3[];
 }
 
 const copy = (v: Vec3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
@@ -23,11 +25,11 @@ const copy = (v: Vec3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
 /**
  * Erkennt Spiel-Objekte einer Karte an ihren Namen (Groß-/Kleinschreibung egal):
  * spieler_start_*, zombie_spawn_<zone>_<nr>, barrikade_*, waffenkiste_*,
- * lava_* (Radius = scale.x), zone_<id>_<kosten>.
+ * lava_* (Radius = scale.x), zone_<id>_<kosten>, gully_*.
  * Blender-Endungen wie „.001“ werden abgeschnitten.
  */
 export function parseMarkers(nodes: MarkerNode[]): MapData {
-  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], boxSpotZones: [], lava: [], zones: [] };
+  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], boxSpotZones: [], lava: [], zones: [], gullies: [] };
   const boxNames: string[] = [];
 
   for (const node of nodes) {
@@ -46,6 +48,8 @@ export function parseMarkers(nodes: MarkerNode[]): MapData {
       boxNames.push(name.slice('waffenkiste_'.length));
     } else if (name.startsWith('lava_')) {
       d.lava.push({ pos: copy(node.position), radius: node.scale.x });
+    } else if (name.startsWith('gully_')) {
+      d.gullies.push(copy(node.position));
     } else if (name.startsWith('zone_')) {
       const m = /^zone_(.+)_(\d+)$/.exec(name);
       if (m && !d.zones.some((z) => z.id === m[1])) d.zones.push({ id: m[1], cost: Number(m[2]) });

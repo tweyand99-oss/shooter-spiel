@@ -6,7 +6,9 @@ import type { Barricade } from '../logic/barricade';
 import type { Vec3 } from '../logic/vec3';
 import type { Player } from './player';
 import { ZombieRenderer, type ZombiePart, type ZombieVisual } from './zombie-renderer';
-import type { ZombieKind } from '../logic/zombie-types';
+import { ZOMBIE_STATS, type ZombieKind } from '../logic/zombie-types';
+import { HazardField } from '../logic/hazards';
+import { applyArmorHit, newArmor, type Armor } from '../logic/armor';
 
 /** Geschwindigkeiten in m/s [C]. */
 export const ZOMBIE_SPEED: Record<ZombieSpeed, number> = { gehen: 1.8, laufen: 3.2, rennen: 4.8 };
@@ -20,6 +22,13 @@ export const ATTACK = {
   tearSec: 1.5,
 } as const;
 export const MAX_ZOMBIES = 24;
+/** Sonder-Zombies [C]. */
+export const SPECIAL = {
+  screamRange: 15,
+  screamCooldownSec: 12,
+  screamHurry: 2,
+  lavaTrailSec: 0.5,
+} as const;
 
 export type { ZombiePart } from './zombie-renderer';
 
@@ -45,6 +54,11 @@ export class Zombie {
   readonly parts: THREE.Mesh[] = [];
   kind: ZombieKind = 'normal';
   visual!: ZombieVisual;
+  /** Nur Gepanzerte. */
+  armor?: Armor;
+  screamCooldown = 0;
+  trailTimer = 0;
+  flashLeft = 0;
   agent: CrowdAgent | null;
   speed: number;
   attackCooldown = 0;
@@ -88,6 +102,12 @@ export class ZombieSystem {
   private killCbs: KillCallback[] = [];
   private attackCbs: ((z: Zombie, player: Player, kind: 'schlag' | 'tritt' | 'brettHieb', dmg: number) => void)[] = [];
   private tearCbs: ((spot: BarricadeSpot) => void)[] = [];
+  private screamCbs: ((z: Zombie) => void)[] = [];
+  private armorCbs: ((z: Zombie, part: 'helm' | 'weste') => void)[] = [];
+  /** Säure- und Brandflächen (schaden nur Spielern). */
+  readonly hazards = new HazardField();
+  /** Aktuelle Runde (für die Panzerung). */
+  round = 1;
 
   constructor(
     scene: THREE.Object3D,
@@ -102,6 +122,10 @@ export class ZombieSystem {
   onKilled(cb: KillCallback) { this.killCbs.push(cb); }
   onAttack(cb: (z: Zombie, player: Player, kind: 'schlag' | 'tritt' | 'brettHieb', dmg: number) => void) { this.attackCbs.push(cb); }
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
+  /** Kreischer hat geschrien. */
+  onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
+  /** Helm oder Weste eines Gepanzerten ist gebrochen. */
+  onArmorBreak(cb: (z: Zombie, part: 'helm' | 'weste') => void) { this.armorCbs.push(cb); }
 
   get aliveCount(): number { return this.list.filter((z) => z.state !== 'tot').length; }
 
@@ -117,7 +141,8 @@ export class ZombieSystem {
       if (near.success) pos = near.point;
     }
     group.position.set(pos.x, pos.y, pos.z);
-    const mps = ZOMBIE_SPEED[speed];
+    const st = ZOMBIE_STATS[kind];
+    const mps = st.fixedSpeed ?? ZOMBIE_SPEED[speed] * st.speedFactor;
     const agent = this.crowd
       ? this.crowd.addAgent(pos, {
           radius: 0.35, height: 1.7, maxAcceleration: 12, maxSpeed: mps,
@@ -127,6 +152,11 @@ export class ZombieSystem {
     const z = new Zombie(zid, health, mps, group, agent, via ? 'zumFenster' : 'jagt');
     z.kind = kind;
     z.visual = visual;
+    if (kind === 'kriecher') z.crawling = true; // von Anfang an flach, volle Kriech-Geschwindigkeit
+    if (kind === 'gepanzert') {
+      z.armor = newArmor(this.round);
+      visual.setArmor(true, true);
+    }
     z.parts.push(...parts);
     this.hitMeshes.push(...parts);
     if (via) {
@@ -145,6 +175,15 @@ export class ZombieSystem {
   /** Treffer: Schaden abziehen, Beine merken (→ Kriechen), Tod melden. */
   hit(z: Zombie, zone: HitZone, dmg: number, byPlayer = 0, part?: ZombiePart): 'lebt' | 'tot' {
     if (z.state === 'tot') return 'tot';
+    if (z.armor) {
+      const r = applyArmorHit(z.armor, zone, dmg);
+      dmg = r.hpDamage;
+      if (r.broke) {
+        z.visual.setArmor(z.armor.helm > 0, z.armor.weste > 0);
+        this.armorCbs.forEach((cb) => cb(z, r.broke!));
+      }
+      if (dmg <= 0) return 'lebt';
+    }
     z.hp -= dmg;
     if (z.hp <= 0) {
       this.kill(z, byPlayer, zone);
@@ -172,6 +211,7 @@ export class ZombieSystem {
   private kill(z: Zombie, byPlayer: number, zone: HitZone) {
     z.state = 'tot';
     z.hp = 0;
+    if (z.kind === 'brocken' && byPlayer >= 0) this.hazards.add('saeure', { x: z.position.x, y: 0, z: z.position.z });
     if (z.agent && this.crowd) this.crowd.removeAgent(z.agent);
     z.agent = null;
     for (const p of z.parts) {
@@ -192,6 +232,7 @@ export class ZombieSystem {
   update(dt: number, players: Player[]) {
     this.frame++;
     if (this.crowd) this.crowd.update(Math.min(dt, 0.1));
+    this.hazards.update(dt);
     const living = players.filter((p) => !p.dead);
 
     for (const z of [...this.list]) {
@@ -218,6 +259,7 @@ export class ZombieSystem {
       if (step === 0) continue;
 
       z.attackCooldown -= step;
+      if (!z.puppetTarget) this.special(z, step, nearest);
       if (!z.frozen && !z.puppetTarget) this.think(z, step, nearest);
       this.animate(z, step);
     }
@@ -231,6 +273,36 @@ export class ZombieSystem {
       if (!best || d < best.dist) best = { player: p, dist: d };
     }
     return best;
+  }
+
+  /** Fähigkeiten der Sonder-Zombies (nur lebende, nur auf dem Host). */
+  private special(z: Zombie, dt: number, nearest: { player: Player; dist: number } | null) {
+    if (z.flashLeft > 0) {
+      z.flashLeft -= dt;
+      if (z.flashLeft <= 0) this.setHeadTint(z, null);
+    }
+    if (z.kind === 'kreischer') {
+      z.screamCooldown -= dt;
+      if (nearest && nearest.dist < SPECIAL.screamRange && z.screamCooldown <= 0) {
+        z.screamCooldown = SPECIAL.screamCooldownSec;
+        z.flashLeft = 0.6;
+        this.setHeadTint(z, 0xfff2b0);
+        this.screamCbs.forEach((cb) => cb(z));
+      }
+    } else if (z.kind === 'lava') {
+      z.trailTimer -= dt;
+      if (z.trailTimer <= 0) {
+        z.trailTimer = SPECIAL.lavaTrailSec;
+        this.hazards.add('brand', { x: z.position.x, y: 0, z: z.position.z });
+      }
+    }
+  }
+
+  private setHeadTint(z: Zombie, color: number | null) {
+    const head = z.parts.find((p) => p.userData.part === 'kopf');
+    if (!head) return;
+    if (head.userData.baseTint === undefined) head.userData.baseTint = head.userData.tint;
+    head.userData.tint = color ?? head.userData.baseTint;
   }
 
   private think(z: Zombie, dt: number, nearest: { player: Player; dist: number } | null) {

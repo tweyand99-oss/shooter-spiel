@@ -135,6 +135,14 @@ export function buildGrayboxMap(): THREE.Group {
   marker('spieler_start_1', -2, 0, 0, Math.PI / 2);
   marker('spieler_start_2', 2, 0, 0, -Math.PI / 2);
   marker('zone_strasse_0', 0, 0, 0);
+  // Gullys: hier kriechen die Kriecher heraus
+  for (const [i, x, z] of [[1, -8, -4], [2, 6, 5], [3, 14, -6]] as const) {
+    marker(`gully_${i}`, x, 0, z);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.02, 16), new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
+    lid.name = `deko_gully_${i}`;
+    lid.position.set(x, 0.011, z);
+    root.add(lid);
+  }
   marker('zombie_spawn_strasse_1', -18, 0, -5);
   marker('zombie_spawn_strasse_2', -18, 0, 5);
   marker('zombie_spawn_strasse_3', 18, 0, -5);

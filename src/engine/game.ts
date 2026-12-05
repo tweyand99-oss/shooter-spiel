@@ -10,7 +10,9 @@ import type { Vec3 } from '../logic/vec3';
 import type { Level } from './map-loader';
 import type { PhysicsWorld } from './physics';
 import { Player } from './player';
-import { ZombieSystem, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
+import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
+import { HazardView } from './hazard-view';
+import { ZOMBIE_STATS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { WeaponView } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
@@ -30,7 +32,9 @@ export type GameEvent =
   | { kind: 'stoss'; player: number; dx: number; dz: number }
   | { kind: 'runde'; round: number }
   | { kind: 'nachladen'; player: number }
-  | { kind: 'spielEnde'; round: number };
+  | { kind: 'spielEnde'; round: number }
+  | { kind: 'schrei'; x: number; z: number }
+  | { kind: 'panzer'; part: 'helm' | 'weste' };
 
 export interface Slot {
   index: number;
@@ -114,6 +118,7 @@ export class Game {
   private eventCbs: ((e: GameEvent) => void)[] = [];
   private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
+  private readonly hazardView: HazardView;
 
   constructor(
     scene: THREE.Scene,
@@ -144,6 +149,12 @@ export class Game {
     const sim = this.role !== 'gast';
     this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
+    this.hazardView = new HazardView(scene);
+    this.zombies.onScream((z) => {
+      this.rounds.hurry(SPECIAL.screamHurry);
+      this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
+    });
+    this.zombies.onArmorBreak((_z, part) => this.emit({ kind: 'panzer', part }));
     this.zombies.onBoardTorn((spot) => {
       this.updateBoards(spot);
       this.emit({ kind: 'brett', id: spot.barricade.id, boards: spot.barricade.boards });
@@ -242,6 +253,7 @@ export class Game {
       this.updateWeapons(s, dt);
       this.updateInteraction(s);
       this.applyLava(s, dt);
+      this.applyHazards(s, dt);
     }
     this.physics.step(dt);
 
@@ -250,6 +262,7 @@ export class Game {
       if (phase === 'spawn') this.spawnZombie();
     }
     this.zombies.update(dt, active.map((s) => s.player));
+    this.hazardView.sync(this.zombies.hazards.list);
     this.updateBox(dt);
 
     // Spiel vorbei, wenn alle verbundenen Spieler tot sind
@@ -580,13 +593,25 @@ export class Game {
 
   // --- Zombies & Runden --------------------------------------------------
 
-  private spawnZombie() {
+  /** Neuen Zombie erzeugen (Art nach Runde, oder fest vorgegeben). Kriecher kommen aus Gullys. */
+  spawnZombie(forced?: ZombieKind): Zombie | null {
     const living = this.slots.filter((s) => s.connected && !s.player.dead).map((s) => s.player.position);
+    const r = this.rounds.round;
+    const alive = this.zombies.list.filter((z) => z.state !== 'tot');
+    const kind = forced ?? pickKind(r, Math.random, alive.filter((z) => z.kind !== 'normal').length, alive.length);
+    const health = zombieHealth(r) * ZOMBIE_STATS[kind].hpFactor;
+    const farFrom = <T,>(list: T[], get: (t: T) => Vec3) => {
+      const far = list.filter((t) => living.every((p) => Math.hypot(p.x - get(t).x, p.z - get(t).z) > 8));
+      const pool = far.length > 0 ? far : list;
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    if (kind === 'kriecher' && this.level.data.gullies.length > 0) {
+      const g = farFrom(this.level.data.gullies, (v) => v);
+      return this.zombies.spawn(g, health, zombieSpeed(r), undefined, undefined, 'kriecher');
+    }
     const spawns = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
-    if (spawns.length === 0) return;
-    const farEnough = spawns.filter((sp) => living.every((p) => Math.hypot(p.x - sp.pos.x, p.z - sp.pos.z) > 8));
-    const pool = farEnough.length > 0 ? farEnough : spawns;
-    const sp = pool[Math.floor(Math.random() * pool.length)];
+    if (spawns.length === 0) return null;
+    const sp = farFrom(spawns, (s) => s.pos);
     // Spawn hinter einem Fenster? Dann muss er durch die nächste Barrikade.
     let via: BarricadeSpot | undefined;
     let best = 12;
@@ -594,8 +619,9 @@ export class Game {
       const d = Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z);
       if (d < best) { best = d; via = b; }
     }
-    const r = this.rounds.round;
-    this.zombies.spawn(sp.pos, zombieHealth(r), zombieSpeed(r), via);
+    // ohne Gullys auf der Karte wird ein Kriecher zum normalen Zombie
+    const k = kind === 'kriecher' ? 'normal' : kind;
+    return this.zombies.spawn(sp.pos, k === kind ? health : zombieHealth(r), zombieSpeed(r), via, undefined, k);
   }
 
   private onZombieKilled(_z: Zombie, by: number, zone: HitZone) {
@@ -612,6 +638,7 @@ export class Game {
 
   private onRoundStart(round: number) {
     this.limiter.newRound();
+    this.zombies.round = round;
     // Im Koop stehen Gefallene zur neuen Runde wieder auf
     for (const s of this.slots) {
       if (s.connected && s.player.dead) {
@@ -624,6 +651,14 @@ export class Game {
   }
 
   // --- Lava --------------------------------------------------------------
+
+  /** Säure und Brandspuren schaden nur Spielern am Boden. */
+  private applyHazards(s: Slot, dt: number) {
+    const p = s.player.position;
+    if (p.y > 0.6) return;
+    const dps = this.zombies.hazards.damageAt(p);
+    if (dps > 0) s.player.takeDamage(dps * dt);
+  }
 
   private applyLava(s: Slot, dt: number) {
     const p = s.player.position;

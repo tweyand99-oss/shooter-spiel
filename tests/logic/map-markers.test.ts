@@ -49,3 +49,8 @@ test('Prüfung #5: Kistenplätze kennen ihre Zone', () => {
   const d = parseMarkers([...base, n('zone_strasse_0'), n('zone_haus_links_750'), n('waffenkiste_haus_links'), n('waffenkiste_strasse'), n('waffenkiste_x')]);
   expect(d.boxSpotZones).toEqual(['haus_links', 'strasse', 'strasse']);
 });
+
+test('erkennt gully_* als Kriecher-Spawns', () => {
+  const d = parseMarkers([n('spieler_start_1'), n('gully_1', -8, 0, 1), n('Gully_2.001', 6, 0, 1)]);
+  expect(d.gullies).toEqual([{ x: -8, y: 0, z: 1 }, { x: 6, y: 0, z: 1 }]);
+});
