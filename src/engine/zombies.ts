@@ -41,6 +41,8 @@ export const SPECIAL = {
   screamCooldownSec: 12,
   screamHurry: 2,
   lavaTrailSec: 0.5,
+  /** Steht er still, entsteht keine neue Fläche (sonst stapeln sich die Schäden). */
+  lavaTrailMinMove: 0.5,
 } as const;
 
 export type { ZombiePart } from './zombie-renderer';
@@ -71,6 +73,8 @@ export class Zombie {
   armor?: Armor;
   screamCooldown = 0;
   trailTimer = 0;
+  /** Wo die letzte Brandfläche liegt (Lava-Zombie legt nur nach Bewegung eine neue). */
+  lastTrail: Vec3 | null = null;
   flashLeft = 0;
   /** Boss: Zeit bis zum nächsten Stampfer und laufendes Ausholen. */
   stompTimer: number = BOSS.stompEverySec;
@@ -257,7 +261,7 @@ export class ZombieSystem {
   }
 
   makeCrawl(z: Zombie, leg: 'bein_l' | 'bein_r') {
-    if (z.crawling) return;
+    if (z.crawling || z.kind === 'hund' || z.kind === 'boss') return; // Hunde und Boss bleiben auf den Beinen
     z.crawling = true;
     z.speed /= 2;
     if (z.agent) z.agent.maxSpeed = z.speed;
@@ -272,6 +276,7 @@ export class ZombieSystem {
     z.state = 'tot';
     z.hp = 0;
     this.removeBody(z);
+    if (z.flashLeft > 0) { z.flashLeft = 0; this.setHeadTint(z, null); }
     if (z.kind === 'brocken' && byPlayer >= 0) this.addHazard('saeure', z);
     if (z.agent && this.crowd) this.crowd.removeAgent(z.agent);
     z.agent = null;
@@ -375,7 +380,11 @@ export class ZombieSystem {
       z.trailTimer -= dt;
       if (z.trailTimer <= 0) {
         z.trailTimer = SPECIAL.lavaTrailSec;
-        this.addHazard('brand', z);
+        const last = z.lastTrail;
+        if (!last || Math.hypot(z.position.x - last.x, z.position.z - last.z) >= SPECIAL.lavaTrailMinMove) {
+          z.lastTrail = { x: z.position.x, y: 0, z: z.position.z };
+          this.addHazard('brand', z);
+        }
       }
     }
   }

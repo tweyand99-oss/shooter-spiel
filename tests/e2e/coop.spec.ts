@@ -136,3 +136,25 @@ test('Koop: Blutmond beim Host färbt beim Gast Nebel und Himmel', async ({ cont
   await host.evaluate(() => { const g = (window as Any).__game.game; g.roundsEnabled = false; g.rounds.type = 'blutmond'; });
   await guest.waitForFunction((b) => (window as Any).__game.scene.fog.color.getHex() !== b, before, { timeout: 5000 });
 });
+
+test('Prüfung 2a #2: eingekeilter Gast wird freigeschoben', async ({ context }) => {
+  test.setTimeout(60_000);
+  const { host, guest } = await connect(context);
+  await guest.evaluate(() => { const pl = (window as Any).__game.game.local.player; pl.teleport(-4, 0, 3); pl.yaw = Math.PI / 2; });
+  await host.waitForTimeout(500);
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.roundsEnabled = false;
+    for (const [dx, dz] of [[-0.75, 0], [0.75, 0], [0, -0.75], [0, 0.75]]) g.zombies.debugSpawn(-4 + dx, 3 + dz, 1e6, 'gehen').frozen = true;
+  });
+  await guest.waitForFunction(() => (window as Any).__game.game.zombies.list.length === 4, undefined, { timeout: 5000 });
+  await guest.waitForTimeout(500);
+  const start = await guest.evaluate(() => { const p = (window as Any).__game.game.local.player.position; return { x: p.x, z: p.z }; });
+  await guest.locator('canvas').click();
+  await guest.keyboard.down('KeyW');
+  await guest.waitForFunction((s) => {
+    const p = (window as Any).__game.game.local.player.position;
+    return Math.hypot(p.x - s.x, p.z - s.z) >= 0.5;
+  }, start, { timeout: 4000 });
+  await guest.keyboard.up('KeyW');
+});

@@ -493,6 +493,7 @@ export class Game {
     const s = this.local;
     const inp = this.inputOf(s);
     s.player.update(dt, inp);
+    this.unstick(s, dt);
     this.physics.step(dt);
     if (!s.player.dead) this.applyAimAssist(s, dt);
     if (!s.player.dead) {
@@ -810,8 +811,10 @@ export class Game {
    */
   private unstick(s: Slot, dt: number) {
     const p = s.player.position;
-    const [mx, my] = s.input.move();
-    if (Math.hypot(mx, my) < 0.2 || s.player.dead) { s.stuck = undefined; return; }
+    const [mx, my] = this.inputOf(s).move();
+    // nur Gedränge durch Zombies zählt – gegen Wände und Türen laufen ist kein Feststecken
+    const crowded = this.zombies.list.some((z) => z.state !== 'tot' && Math.hypot(z.position.x - p.x, z.position.z - p.z) < 1.2);
+    if (Math.hypot(mx, my) < 0.2 || s.player.dead || !crowded) { s.stuck = undefined; return; }
     if (!s.stuck || Math.hypot(p.x - s.stuck.x, p.z - s.stuck.z) >= 0.05) { s.stuck = { time: 0, x: p.x, z: p.z }; return; }
     s.stuck.time += dt;
     if (s.stuck.time < 1) return;
