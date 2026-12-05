@@ -5,12 +5,12 @@ Alle CC BY – Ersteller beim Einbau in `public/assets/LIZENZEN.md` und im Abspa
 
 | Datei | Ersteller | Dreiecke | Haltung | Verwendung |
 |---|---|---|---|---|
-| nyxpaw-the-midnight-cat-burglar.glb | Atahan3D | 45.000 | T-Pose | Spielfigur |
+| nyxpaw-the-midnight-cat-burglar.glb | Atahan3D | 150.000, verdeckte Flächen entfernt – geprüft scharf | T-Pose | Spielfigur |
 | ofelia.glb | Zizian1987 (sketchfab.com/3d-models/ofelia-fa0ad6189f6841d9aa25693781cc0fe1) | 106.500, ohne Normal-Map (die war fehlerhaft) – geprüft scharf | A-Pose | Spielfigur |
-| sexy-gangsta-girl-2.glb | EXOTIKA (@exotika.3d) | 45.000 | stehend, Waffe hoch | Spielfigur |
-| sexy-gangsta-girl-3.glb | EXOTIKA (@exotika.3d) | 45.000 | stehend, Hund im Modell | Spielfigur (Hund abtrennen) |
+| sexy-gangsta-girl-2.glb | EXOTIKA (@exotika.3d) | 150.000 – geprüft scharf | stehend, Waffe hoch | Spielfigur |
+| sexy-gangsta-girl-3.glb | EXOTIKA (@exotika.3d) | 150.000, **Hund entfernt** – geprüft scharf | stehend | Spielfigur; Nike-Logos auf Socken/Schuhen aus Textur entfernen |
 | vaelshira-the-crimson-shadowblade.glb | Atahan3D | 200.000, Texturen 4096, ohne Geometrie-Komprimierung – geprüft scharf | kniend | erst umposen |
-| kavrina-the-urban-trailblazer.glb | Atahan3D | 45.000 – **noch nicht scharf**: Haut stößt nach dem Vereinfachen durchs Shirt (helle Flecken); in Blender verdeckte Hautschicht entfernen, dann neu vereinfachen | hockend | erst umposen |
+| kavrina-the-urban-trailblazer.glb | Atahan3D | 197.000, verdeckte Haut unter dem Shirt entfernt – geprüft scharf | hockend | erst umposen |
 | zelinne-the-olive-night-muse.glb | Atahan3D | 100.000, Texturen 4096 – geprüft scharf | hockend | erst umposen |
 | caligrath-the-wraithfire-castellan.glb | Atahan3D | 14.900 | stehend | Boss/Sondergegner |
 | nullsaint-the-crimson-ascendant.glb | Atahan3D | 39.800 | stehend | Boss/Sondergegner |
@@ -29,3 +29,13 @@ Laden im Spiel mit `GLTFLoader.setMeshoptDecoder(MeshoptDecoder)`, fehlende Norm
 Nahaufnahmen Original (links) gegen neu (rechts): `vergleich-*.png`. Vorschau-Hinweis: Texturen vor dem Zeichnen mit `renderer.initTexture` hochladen – sonst fehlt beim ersten Bild die Normal-Map und der Vergleich täuscht.
 Erkenntnisse: `--compress meshopt` (Quantisierung) war nicht die Ursache; Ofelias Normal-Map des Originals ist fleckig; Kavrina (KI-Modell mit doppelter Haut/Kleidung) verträgt kein Vereinfachen ohne Aufräumen.
 Waffen: Colt Peacemaker = Wilbruh (@mirz1911), CC BY; Utility Knife = Veerle Zandstra (@veerle_zandstra), CC BY (Schriftzug „DeWelt“ aus der Textur entfernen).
+
+## Fertig (05.12.2026 spät)
+
+Alle 7 Frauen geprüft scharf (Nahaufnahmen `vergleich-*.png`, Gesamtbild `vorschau-frauen.png`). Ablauf je Figur:
+1. `node verdeckt-entfernen.mjs roh.glb sauber.glb 26` – entfernt Dreiecke, von denen kein Strahl ins Freie kommt (Haut unter Kleidung; nötig bei KI-Modellen, sonst Flecken nach dem Vereinfachen)
+2. nur Girl 3: `node bereich-entfernen.mjs … 0.595 0.42` (Hund weg)
+3. `gltf-transform optimize sauber.glb fertig.glb --simplify-ratio <Ziel/Dreiecke> --simplify-error 0.002 --texture-size 4096 --texture-compress webp --compress false`
+   (ohne meshopt-Komprimierung; Ofelia zusätzlich ohne Normal-Map via `ohne-normalmap.mjs`)
+Größen: 1,5–14,5 MB je Figur. Im Spiel später nur die gewählte(n) Figur(en) laden.
+Offen vor dem Einbau: Nike-Logos (Girl 3), Skelett/Rig + Brust-/Po-Physik, Umposen der hockenden/knienden.
