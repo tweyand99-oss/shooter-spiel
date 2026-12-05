@@ -52,6 +52,7 @@ export class Zombie {
   walkPhase = Math.random() * 6;
   /** Nur Gast im Koop: Zielposition aus dem Schnappschuss. */
   puppetTarget: Vec3 | null = null;
+  puppetVel: Vec3 = { x: 0, y: 0, z: 0 };
 
   constructor(id: number, hp: number, speed: number, mesh: THREE.Group, agent: CrowdAgent | null, state: State) {
     this.id = id; this.hp = hp; this.maxHp = hp; this.speed = speed; this.mesh = mesh; this.agent = agent; this.state = state;
@@ -208,7 +209,8 @@ export class ZombieSystem {
     return 'lebt';
   }
 
-  private makeCrawl(z: Zombie, leg: 'bein_l' | 'bein_r') {
+  makeCrawl(z: Zombie, leg: 'bein_l' | 'bein_r') {
+    if (z.crawling) return;
     z.crawling = true;
     z.speed /= 2;
     if (z.agent) z.agent.maxSpeed = z.speed;
@@ -254,8 +256,10 @@ export class ZombieSystem {
       const step = this.lowQuality && far ? (this.frame % 2 === 0 ? dt * 2 : 0) : dt;
 
       if (z.puppetTarget) {
-        // Koop-Gast: nur hinterherziehen
-        z.mesh.position.lerp(new THREE.Vector3(z.puppetTarget.x, z.puppetTarget.y, z.puppetTarget.z), Math.min(1, dt * 12));
+        // Koop-Gast: Lage kommt (interpoliert) vom Host
+        const t = z.puppetTarget;
+        if (dt > 0) z.puppetVel = { x: (t.x - z.mesh.position.x) / dt, y: 0, z: (t.z - z.mesh.position.z) / dt };
+        z.mesh.position.set(t.x, t.y, t.z);
       } else if (z.agent) {
         if (z.frozen) {
           z.agent.teleport(z.mesh.position);
@@ -375,7 +379,7 @@ export class ZombieSystem {
   }
 
   private animate(z: Zombie, dt: number) {
-    const v = z.agent?.velocity();
+    const v = z.agent ? z.agent.velocity() : z.puppetTarget ? z.puppetVel : undefined;
     const speed = v ? Math.hypot(v.x, v.z) : 0;
     if (v && speed > 0.2 && z.state !== 'reisst') z.mesh.rotation.y = Math.atan2(v.x, v.z);
     z.walkPhase += dt * (2 + speed * 2.5);

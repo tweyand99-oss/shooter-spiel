@@ -166,6 +166,8 @@ export class InputManager implements PlayerInput {
   }
 
   get hasController(): boolean { return this.pad !== null; }
+  /** Aktueller Controller (für Menüs). */
+  get gamepad(): Gamepad | null { return this.pad; }
 
   private loseFocus() {
     this.releaseAll();

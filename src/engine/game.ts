@@ -12,6 +12,7 @@ import type { PhysicsWorld } from './physics';
 import { Player } from './player';
 import { ZombieSystem, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
 import { WeaponView } from './weapon-view';
+import { SnapshotInterpolator, type NetMsg } from '../logic/net-protocol';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7 } as const;
@@ -25,7 +26,8 @@ export type GameEvent =
   | { kind: 'spielerTreffer'; player: number; dmg: number }
   | { kind: 'brett'; id: string; boards: number }
   | { kind: 'kauf'; player: number; what: string }
-  | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId }
+  | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number }
+  | { kind: 'stoss'; player: number; dx: number; dz: number }
   | { kind: 'runde'; round: number }
   | { kind: 'nachladen'; player: number }
   | { kind: 'spielEnde'; round: number };
@@ -39,6 +41,8 @@ export interface Slot {
   held: number;
   meleeCooldown: number;
   connected: boolean;
+  /** Koop-Host: Figur des Gastes, Lage kommt vom Netz. */
+  remote: boolean;
 }
 
 export interface BoxState {
@@ -91,6 +95,12 @@ export class Game {
   aimAssist = true;
   gameOver = false;
   now = 0;
+  /** Koop: Menü offen → eigene Figur bekommt keine Eingaben, Spiel läuft weiter. */
+  localInputBlocked = false;
+  readonly role: 'solo' | 'host' | 'gast';
+  private readonly avatars = new Map<number, THREE.Group>();
+  private readonly interp = new SnapshotInterpolator(0.1);
+  private lastSnap: Extract<NetMsg, { t: 'snap' }> | null = null;
 
   private readonly limiter = new BoardRewardLimiter();
   private readonly raycaster = new THREE.Raycaster();
@@ -100,6 +110,7 @@ export class Game {
   private readonly boxWeaponMesh: THREE.Mesh;
   private readonly view: WeaponView;
   private eventCbs: ((e: GameEvent) => void)[] = [];
+  private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
 
   constructor(
@@ -108,9 +119,11 @@ export class Game {
     readonly level: Level,
     private readonly physics: PhysicsWorld,
     localInput: PlayerInput,
-    opts: { players: 1 | 2; localIndex?: number; maxDecals?: number } = { players: 1 },
+    opts: { players: 1 | 2; localIndex?: number; maxDecals?: number; role?: 'solo' | 'host' | 'gast' } = { players: 1 },
   ) {
+    this.role = opts.role ?? 'solo';
     this.localIndex = opts.localIndex ?? 0;
+    this.sceneRef = scene;
     this.rounds = new RoundManager(opts.players);
     this.rounds.onRoundStart((r) => this.onRoundStart(r));
 
@@ -126,15 +139,18 @@ export class Game {
     });
     this.buildBoardViews();
 
-    this.zombies = new ZombieSystem(scene, level.navMesh, level.navQuery, this.barricadeSpots);
+    const sim = this.role !== 'gast';
+    this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
     this.zombies.onBoardTorn((spot) => {
       this.updateBoards(spot);
       this.emit({ kind: 'brett', id: spot.barricade.id, boards: spot.barricade.boards });
     });
-    this.zombies.onAttack((_z, player, _k, dmg) => {
+    this.zombies.onAttack((z, player, kind, dmg) => {
       const slot = this.slots.find((s) => s.player === player);
-      if (slot) this.emit({ kind: 'spielerTreffer', player: slot.index, dmg });
+      if (!slot) return;
+      this.emit({ kind: 'spielerTreffer', player: slot.index, dmg });
+      if (kind === 'tritt' && slot.remote) this.emit({ kind: 'stoss', player: slot.index, dx: player.position.x - z.position.x, dz: player.position.z - z.position.z });
     });
 
     // Wände/Türen für Sichtlinie und Blutflecken (Fenster-Sperren und Deko ausgenommen)
@@ -179,8 +195,12 @@ export class Game {
     const start = this.level.data.playerStarts[index % this.level.data.playerStarts.length];
     const player = new Player(this.physics, start);
     player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
-    const slot: Slot = { index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, connected: true };
+    const slot: Slot = {
+      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, connected: true,
+      remote: this.role === 'host' && index !== this.localIndex,
+    };
     this.slots[index] = slot;
+    if (index !== this.localIndex) this.avatars.set(index, makeAvatar(this.sceneRef));
     return slot;
   }
 
@@ -191,6 +211,8 @@ export class Game {
     slot.connected = false;
     slot.player.health = 0;
     slot.player.teleport(0, -50, 0);
+    this.avatars.get(index)?.removeFromParent();
+    this.avatars.delete(index);
     this.rounds.setPlayers(1);
   }
 
@@ -200,12 +222,18 @@ export class Game {
 
   /** Ein Spiel-Frame (nur Host bzw. Einzelspieler). */
   update(dt: number) {
-    if (this.gameOver) return;
+    if (this.gameOver) { this.updateView(dt); return; }
+    if (this.role === 'gast') { this.updateGuest(dt); return; }
     this.now += dt;
     const active = this.slots.filter((s) => s.connected);
 
     for (const s of active) {
-      s.player.update(dt, s.input);
+      if (s.remote) {
+        const ri = s.input as PlayerInput & { hasData?: boolean; pos?: [number, number, number]; yaw?: number; pitch?: number; crouched?: boolean };
+        if (ri.hasData && ri.pos && !s.player.dead) s.player.syncRemote(dt, ri.pos[0], ri.pos[1], ri.pos[2], ri.yaw ?? 0, ri.pitch ?? 0, !!ri.crouched);
+      } else {
+        s.player.update(dt, this.inputOf(s));
+      }
       if (s.player.dead) continue;
       if (s.index === this.localIndex) this.applyAimAssist(s, dt);
       this.updateWeapons(s, dt);
@@ -237,14 +265,22 @@ export class Game {
     s.player.eye(eye);
     this.camera.position.copy(eye);
     this.camera.rotation.set(s.player.pitch, s.player.yaw, 0, 'YXZ');
-    const aiming = s.input.isDown('zielen') && !s.player.dead;
+    for (const [i, av] of this.avatars) {
+      const p = this.slots[i]?.player;
+      if (!p) continue;
+      av.position.set(p.position.x, p.position.y, p.position.z);
+      av.rotation.y = p.yaw;
+      av.scale.y = p.crouched ? 0.62 : 1;
+      av.visible = !p.dead;
+    }
+    const aiming = this.inputOf(s).isDown('zielen') && !s.player.dead;
     const targetFov = aiming ? 58 : 75;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
       this.camera.updateProjectionMatrix();
     }
     const w = s.weapons[s.held];
-    const [mx, my] = s.input.move();
+    const [mx, my] = this.inputOf(s).move();
     this.view.update(dt, mx !== 0 || my !== 0, aiming, w ? w.reloadProgress(this.now) : 0);
   }
 
@@ -258,9 +294,11 @@ export class Game {
       ammo: w.ammo,
       reserve: w.reserve,
       reloading: w.reloading,
-      points: this.slots.filter((x) => x.connected).map((x) => x.wallet.points),
-      round: this.rounds.round,
-      roundPause: this.rounds.pauseSecondsLeft > 0,
+      points: this.role === 'gast' && this.lastSnap
+        ? this.lastSnap.points.slice(0, this.slots.filter((x) => x.connected).length)
+        : this.slots.filter((x) => x.connected).map((x) => x.wallet.points),
+      round: this.role === 'gast' && this.lastSnap ? this.lastSnap.round : this.rounds.round,
+      roundPause: this.role === 'gast' && this.lastSnap ? this.lastSnap.roundPause : this.rounds.pauseSecondsLeft > 0,
       prompt: s.player.dead ? null : this.promptFor(s),
       device: s.input.device,
       gameOver: this.gameOver,
@@ -268,30 +306,173 @@ export class Game {
     };
   }
 
+  private inputOf(s: Slot): PlayerInput {
+    return s.index === this.localIndex && this.localInputBlocked ? IDLE_INPUT : s.input;
+  }
+
+  // --- Koop: Host → Gast --------------------------------------------------
+
+  makeSnapshot(tick: number): Extract<NetMsg, { t: 'snap' }> {
+    const conn = this.slots.filter((s) => s.connected);
+    const pts: [number, number] = [conn[0]?.wallet.points ?? 0, conn[1]?.wallet.points ?? 0];
+    return {
+      t: 'snap', tick, round: this.rounds.round, roundPause: this.rounds.pauseSecondsLeft > 0, gameOver: this.gameOver,
+      points: pts,
+      players: conn.map((s) => {
+        const w = s.weapons[s.held];
+        return {
+          p: [s.player.position.x, s.player.position.y, s.player.position.z] as [number, number, number],
+          yaw: s.player.yaw, pitch: s.player.pitch, hp: s.player.health, crouched: s.player.crouched,
+          weapons: s.weapons.map((x) => x.id), held: s.held, ammo: w.ammo, reserve: w.reserve,
+        };
+      }),
+      zombies: this.zombies.list.map((z) => ({
+        id: z.id,
+        p: [z.position.x, z.position.y, z.position.z] as [number, number, number],
+        s: ({ zumFenster: 0, reisst: 1, durch: 2, jagt: 3, tot: 4 } as const)[z.state] + (z.crawling ? 8 : 0),
+        hp: Math.max(0, z.hp),
+      })),
+    };
+  }
+
+  /** Gast: Schnappschuss vom Host übernehmen. */
+  applySnapshot(m: Extract<NetMsg, { t: 'snap' }>, recvTimeSec: number) {
+    this.lastSnap = m;
+    this.interp.push(recvTimeSec, m.zombies);
+    this.gameOver = m.gameOver;
+    // Host-Figur
+    const host = m.players[0];
+    const hs = this.slots[0];
+    if (host && hs && hs.index !== this.localIndex) {
+      hs.player.health = host.hp;
+      hs.player.syncRemote(0, host.p[0], host.p[1], host.p[2], host.yaw, host.pitch, host.crouched);
+    }
+    // eigene Werte (Leben, Waffen, Munition) – der Host entscheidet
+    const me = m.players[this.localIndex];
+    const ls = this.local;
+    if (me && ls) {
+      const wasDead = ls.player.dead;
+      ls.player.health = me.hp;
+      if (wasDead && me.hp > 0) {
+        const st = this.level.data.playerStarts[this.localIndex % this.level.data.playerStarts.length];
+        ls.player.teleport(st.x, st.y, st.z);
+      }
+      const ids = me.weapons;
+      if (ids.length > 0 && (ids.length !== ls.weapons.length || ids.some((id, i) => ls.weapons[i]?.id !== id))) {
+        ls.weapons = ids.map((id) => ls.weapons.find((w) => w.id === id) ?? new WeaponState(id));
+      }
+      if (me.held !== ls.held && ls.weapons[me.held]) {
+        ls.held = me.held;
+        this.view.setWeapon(ls.weapons[ls.held].id);
+      }
+      const w = ls.weapons[ls.held];
+      if (w) { w.ammo = me.ammo; w.reserve = me.reserve; }
+    }
+  }
+
+  /** Gast: Ereignis vom Host übernehmen. */
+  applyNetEvent(kind: string, data: Record<string, unknown>) {
+    switch (kind) {
+      case 'brett': {
+        const spot = this.barricadeSpots.find((b) => b.barricade.id === data.id);
+        if (spot) { spot.barricade.boards = Number(data.boards); this.updateBoards(spot); }
+        break;
+      }
+      case 'kiste': {
+        const b = this.boxState;
+        b.phase = data.state as BoxState['phase'];
+        b.weapon = (data.weapon as WeaponId) ?? null;
+        b.owner = Number(data.owner ?? -1);
+        b.timer = b.phase === 'dreht' ? BOX_SPIN_SEC : b.phase === 'angebot' ? BOX_TAKE_SEC : 3;
+        this.box.spotIndex = Number(data.spot ?? 0);
+        if (b.phase === 'bereit') { this.boxWeaponMesh.visible = false; this.placeBox(); }
+        if (b.phase === 'angebot' && b.weapon) this.boxWeaponMesh.scale.z = ALL_WEAPONS.indexOf(b.weapon) * 0.3 + 0.6;
+        break;
+      }
+      case 'zone':
+        this.openZone(String(data.zone));
+        break;
+      case 'treffer':
+        if (Number(data.player) === this.localIndex) this.view.showHitMarker(!!data.kill);
+        break;
+      case 'stoss':
+        if (Number(data.player) === this.localIndex) this.local.player.push(Number(data.dx), Number(data.dz), 6);
+        break;
+      case 'spielEnde':
+        this.gameOver = true;
+        break;
+    }
+    this.emit({ kind, ...data } as GameEvent);
+  }
+
+  private updateGuest(dt: number) {
+    this.now += dt;
+    const s = this.local;
+    const inp = this.inputOf(s);
+    s.player.update(dt, inp);
+    this.physics.step(dt);
+    if (!s.player.dead) {
+      // Mündungsfeuer und Wechsel sofort zeigen; Treffer rechnet der Host
+      const w = s.weapons[s.held];
+      w.update(this.now);
+      if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
+        s.held = (s.held + 1) % s.weapons.length;
+        this.view.setWeapon(s.weapons[s.held].id);
+      } else {
+        const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
+        if (inp.pressed('nachladen')) w.startReload(this.now);
+        if (wantFire && w.tryFire(this.now)) {
+          this.view.fire();
+          this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
+        }
+      }
+    }
+    // Zombies als Puppen (100 ms verzögert interpoliert)
+    const sample = this.interp.sample(performance.now() / 1000);
+    const seen = new Set<number>();
+    for (const [id, zs] of sample) {
+      seen.add(id);
+      let z = this.zombies.list.find((q) => q.id === id);
+      if (!z) {
+        if ((zs.s & 7) === 4) continue;
+        z = this.zombies.spawn({ x: zs.p[0], y: zs.p[1], z: zs.p[2] }, Math.max(1, zs.hp), 'gehen', undefined, id);
+      }
+      z.puppetTarget = { x: zs.p[0], y: zs.p[1], z: zs.p[2] };
+      z.state = z.state === 'tot' ? 'tot' : (['zumFenster', 'reisst', 'durch', 'jagt', 'tot'] as const)[zs.s & 7];
+      if ((zs.s & 8) && !z.crawling) this.zombies.makeCrawl(z, 'bein_l');
+      if ((zs.s & 7) === 4 && z.hp > 0) { z.state = 'jagt'; this.zombies.hit(z, 'koerper', 1e9, -1); }
+    }
+    for (const z of [...this.zombies.list]) if (!seen.has(z.id) && z.state !== 'tot') this.zombies.remove(z);
+    this.zombies.update(dt, []);
+    this.updateBox(dt);
+    this.updateView(dt);
+  }
+
   // --- Waffen ------------------------------------------------------------
 
   private updateWeapons(s: Slot, dt: number) {
+    const inp = this.inputOf(s);
     const w = s.weapons[s.held];
     w.update(this.now);
     s.meleeCooldown -= dt;
 
-    if (s.input.pressed('waffeWechseln') && s.weapons.length > 1) {
+    if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
       w.cancelReload();
       s.held = (s.held + 1) % s.weapons.length;
       if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
       return;
     }
-    if (s.input.pressed('nachladen')) {
+    if (inp.pressed('nachladen')) {
       const was = w.reloading;
       w.startReload(this.now);
       if (!was && w.reloading) this.emit({ kind: 'nachladen', player: s.index });
     }
-    if (s.input.pressed('nahkampf') && s.meleeCooldown <= 0) {
+    if (inp.pressed('nahkampf') && s.meleeCooldown <= 0) {
       s.meleeCooldown = MELEE.cooldownSec;
       this.melee(s);
       return;
     }
-    const wantFire = AUTOMATIC[w.id] ? s.input.isDown('schiessen') : s.input.pressed('schiessen');
+    const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
     if (!wantFire) return;
     if (w.tryFire(this.now)) {
       this.shoot(s, w);
@@ -407,6 +588,7 @@ export class Game {
   }
 
   private onZombieKilled(_z: Zombie, by: number, zone: HitZone) {
+    if (this.role === 'gast') return;
     this.rounds.onZombieKilled();
     const slot = this.slots[by];
     if (slot) {
@@ -514,13 +696,14 @@ export class Game {
 
   private updateInteraction(s: Slot) {
     const p = s.player.position;
+    const input = this.inputOf(s);
     // Waffenkiste
-    if (this.nearBox(p) && s.input.pressed('benutzen')) {
+    if (this.nearBox(p) && input.pressed('benutzen')) {
       const b = this.boxState;
       if (b.phase === 'bereit' && s.wallet.trySpend(this.box.cost)) {
         b.phase = 'dreht'; b.timer = BOX_SPIN_SEC; b.owner = s.index; b.weapon = null;
         this.emit({ kind: 'kauf', player: s.index, what: 'kiste' });
-        this.emit({ kind: 'kiste', state: 'dreht' });
+        this.emit({ kind: 'kiste', state: 'dreht', spot: this.box.spotIndex, owner: b.owner });
         return;
       }
       if (b.phase === 'angebot' && b.owner === s.index && b.weapon) {
@@ -531,19 +714,19 @@ export class Game {
         if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
         b.phase = 'bereit'; b.weapon = null; b.owner = -1;
         this.boxWeaponMesh.visible = false;
-        this.emit({ kind: 'kiste', state: 'bereit' });
+        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
         return;
       }
     }
     // Tür kaufen
     const door = this.nearestDoor(p);
-    if (door && s.input.pressed('benutzen')) {
+    if (door && input.pressed('benutzen')) {
       if (s.wallet.trySpend(door.cost)) this.openZone(door.zone, s.index);
       return;
     }
     // Barrikade reparieren (Taste halten)
     const bar = this.nearestBarricade(p);
-    if (bar && s.input.isDown('benutzen') && bar.barricade.repair(this.now)) {
+    if (bar && input.isDown('benutzen') && bar.barricade.repair(this.now)) {
       if (this.limiter.tryReward(s.index)) s.wallet.earn('brett');
       this.updateBoards(bar);
       this.emit({ kind: 'brett', id: bar.barricade.id, boards: bar.barricade.boards });
@@ -571,18 +754,18 @@ export class Game {
       this.boxWeaponMesh.visible = true;
       this.boxWeaponMesh.scale.z = 0.5 + ((this.now * 7) % 1);
       this.boxWeaponMesh.rotation.y += dt * 4;
-      if (b.timer <= 0) {
+      if (b.timer <= 0 && this.role !== 'gast') {
         const owner = this.slots[b.owner];
         const res = this.box.roll(Math.random, owner ? owner.weapons.map((w) => w.id) : []);
         if (res === 'umzug') {
           if (owner) owner.wallet.points += this.box.cost; // Geld zurück
           b.phase = 'umzug'; b.timer = 3; b.weapon = null;
           this.boxWeaponMesh.visible = false;
-          this.emit({ kind: 'kiste', state: 'umzug' });
+          this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: b.owner });
         } else {
           b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
           this.boxWeaponMesh.scale.z = ALL_WEAPONS.indexOf(res) * 0.3 + 0.6;
-          this.emit({ kind: 'kiste', state: 'angebot', weapon: res });
+          this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: b.owner });
         }
       }
     } else if (b.phase === 'angebot') {
@@ -590,14 +773,14 @@ export class Game {
       if (b.timer <= 0) {
         b.phase = 'bereit'; b.weapon = null; b.owner = -1;
         this.boxWeaponMesh.visible = false;
-        this.emit({ kind: 'kiste', state: 'bereit' });
+        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
       }
     } else if (b.phase === 'umzug') {
       this.boxMesh.position.y += dt * 2;
       if (b.timer <= 0) {
         b.phase = 'bereit'; b.owner = -1;
         this.placeBox();
-        this.emit({ kind: 'kiste', state: 'bereit' });
+        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
       }
     }
   }
@@ -611,3 +794,20 @@ export const IDLE_INPUT: PlayerInput = {
   move: () => [0, 0],
   device: 'maus',
 };
+
+/** Platzhalter-Figur des Mitspielers (bis Timos Modelle da sind). */
+function makeAvatar(scene: THREE.Object3D): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0x3b6fb6 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 1.0, 4, 10), mat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: 0xd8b48c }));
+  head.position.y = 1.62;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+  visor.position.set(0, 1.64, -0.13);
+  g.add(body, head, visor);
+  g.name = 'mitspieler';
+  scene.add(g);
+  return g;
+}

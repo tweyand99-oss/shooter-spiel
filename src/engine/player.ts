@@ -125,12 +125,14 @@ export class Player {
       else { this.vel.x += (dx / d) * accel; this.vel.z += (dz / d) * accel; }
     }
 
-    // Schwerkraft
+    // Schwerkraft (Mittelwert aus alter und neuer Geschwindigkeit → Sprunghöhe unabhängig von der Bildrate)
+    const vyOld = this.vel.y;
     if (this.grounded && this.vel.y <= 0) this.vel.y = 0; // am Boden hält „Snap to Ground“ die Figur unten
     else this.vel.y -= GRAVITY * dt;
+    const vyAvg = this.grounded && vyOld <= 0 ? 0 : (vyOld + this.vel.y) / 2;
 
     // Bewegung über den Character-Controller (Kollision, Stufen, Rampen)
-    const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    const desired = { x: this.vel.x * dt, y: vyAvg * dt, z: this.vel.z * dt };
     this.kcc.computeColliderMovement(this.collider, desired);
     const m = this.kcc.computedMovement();
     this.grounded = this.kcc.computedGrounded();
@@ -150,7 +152,27 @@ export class Player {
     const targetEye = this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 12);
 
-    // Regeneration
+    this.regen(dt);
+  }
+
+  /**
+   * Koop: Figur wird nicht selbst simuliert, sondern auf die vom Netz
+   * gemeldete Lage gesetzt (Kollision für Zombies/Lava bleibt aktuell).
+   */
+  syncRemote(dt: number, x: number, y: number, z: number, yaw: number, pitch: number, crouched: boolean): void {
+    this.clock += dt;
+    if (crouched !== this.crouched) this.setCrouched(crouched);
+    const half = this.halfHeight(this.crouched);
+    this.body.setNextKinematicTranslation({ x, y: y + half + MOVE.radius, z });
+    this.position.x = x; this.position.y = y; this.position.z = z;
+    this.yaw = yaw;
+    this.pitch = pitch;
+    const targetEye = this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
+    this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 12);
+    if (!this.dead) this.regen(dt);
+  }
+
+  private regen(dt: number) {
     if (this.health < MOVE.maxHealth && this.clock - this.lastDamageAt >= MOVE.regenDelaySec) {
       this.health = Math.min(MOVE.maxHealth, this.health + MOVE.regenPerSec * dt);
     }
