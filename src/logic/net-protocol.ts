@@ -1,5 +1,5 @@
 import { ACTIONS, type Action } from './input-map';
-import type { WeaponId } from './weapons';
+import { WEAPON_IDS, type WeaponId } from './weapons';
 
 type V3 = [number, number, number];
 
@@ -34,7 +34,7 @@ export type NetMsg =
   | { t: 'bye' };
 
 const TYPE = { input: 1, snap: 2, event: 3, bye: 4 } as const;
-const WEAPON_IDS: WeaponId[] = ['pistole', 'smg', 'sturmgewehr', 'schrotflinte'];
+
 const NO_WEAPON = 255;
 
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

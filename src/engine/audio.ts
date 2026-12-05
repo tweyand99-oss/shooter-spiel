@@ -1,5 +1,5 @@
 import type { GameEvent } from './game';
-import type { WeaponId } from '../logic/weapons';
+import { WEAPONS, type WeaponId } from '../logic/weapons';
 
 /**
  * Ton: Musik und Effekte über getrennte Lautstärke-Regler (GainNodes).
@@ -113,9 +113,24 @@ export class GameAudio {
 
   shot(w: WeaponId, local: boolean) {
     const v = local ? 1 : 0.35;
-    if (w === 'schrotflinte') { this.burst(0.35, 900, 0.7, 0.9 * v); this.tone(70, 0.25, 0.5 * v, 'sine', 40); }
-    else if (w === 'pistole') { this.burst(0.12, 2400, 0.8, 0.6 * v); this.tone(140, 0.08, 0.3 * v, 'square', 60); }
-    else { this.burst(0.1, 1800, 0.9, 0.55 * v); this.tone(110, 0.07, 0.25 * v, 'square', 55); }
+    const st = WEAPONS[w];
+    switch (st.class) {
+      case 'schrot': this.burst(0.35, 900, 0.7, 0.9 * v); this.tone(70, 0.25, 0.5 * v, 'sine', 40); break;
+      case 'pistole': this.burst(0.12, 2400, 0.8, 0.6 * v); this.tone(w === 'revolver' ? 95 : 140, 0.1, 0.35 * v, 'square', 60); break;
+      case 'lmg': this.burst(0.12, 1400, 0.9, 0.65 * v); this.tone(85, 0.09, 0.3 * v, 'square', 45); break;
+      case 'scharf': this.burst(0.45, 1200, 0.6, 0.95 * v); this.tone(60, 0.4, 0.5 * v, 'sine', 30); break;
+      case 'spezial':
+        if (st.mode === 'explosiv') { this.burst(0.2, 700, 0.6, 0.5 * v); this.burst(1.0, 220, 0.6, 0.9 * v, 'lowpass', 0, 0.12); this.tone(48, 0.9, 0.6 * v, 'sine', 25, 0.12); }
+        else { this.tone(900, 0.06, 0.2 * v, 'triangle', 300); this.burst(0.08, 3000, 1, 0.3 * v, 'highpass'); }
+        break;
+      case 'wunder':
+        if (w === 'blitzspule') { this.burst(0.3, 4500, 3, 0.5 * v, 'bandpass'); this.tone(180, 0.3, 0.25 * v, 'sawtooth', 90); }
+        else if (w === 'frostrahler') { this.burst(0.15, 6000, 0.5, 0.18 * v, 'highpass'); }
+        else if (w === 'lavawerfer') { this.burst(0.15, 500, 0.5, 0.3 * v, 'lowpass'); }
+        else { this.tone(140, 1.0, 0.35 * v, 'sine', 40); this.tone(620, 0.6, 0.12 * v, 'triangle', 90); }
+        break;
+      default: this.burst(0.1, 1800, 0.9, 0.55 * v); this.tone(110, 0.07, 0.25 * v, 'square', 55);
+    }
   }
 
   hit(head: boolean, kill: boolean) {

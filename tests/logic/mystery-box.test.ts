@@ -21,19 +21,30 @@ test('zieht nie eine Waffe, die der Spieler trägt', () => {
   }
 });
 
-test('Anteil Stufe 3 liegt bei 15 % ± 2 %', () => {
+test('Anteil Stufe 3 liegt bei 20 % ± 2 %, Wunderwaffen 2–6 %', () => {
   const rng = seeded(7);
-  let t3 = 0, n = 0;
+  let t3 = 0, t4 = 0, n = 0;
   for (let i = 0; i < 10000; i++) {
     const box = new MysteryBox(3);
     const r = box.roll(rng, []);
     if (r === 'umzug') continue;
     n++;
     if (WEAPONS[r].tier === 3) t3++;
+    if (WEAPONS[r].tier === 4) t4++;
   }
   expect(n).toBe(10000);
-  expect(t3 / n).toBeGreaterThan(0.13);
-  expect(t3 / n).toBeLessThan(0.17);
+  expect(t3 / n).toBeGreaterThan(0.18);
+  expect(t3 / n).toBeLessThan(0.22);
+  expect(t4 / n).toBeGreaterThan(0.02);
+  expect(t4 / n).toBeLessThan(0.06);
+});
+
+test('mit einer Wunderwaffe im Gepäck kommt keine zweite', () => {
+  const rng = seeded(11);
+  for (let i = 0; i < 10000; i++) {
+    const r = new MysteryBox(3).roll(rng, ['blitzspule']);
+    if (r !== 'umzug') expect(WEAPONS[r].tier).not.toBe(4);
+  }
 });
 
 test('in den ersten 4 Zügen nie ein Umzug', () => {

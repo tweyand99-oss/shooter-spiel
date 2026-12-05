@@ -403,6 +403,7 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     get level() { return game?.level; },
     get net() { return net; },
     get quality() { return quality; },
+    get lastEffect() { return game?.lastEffect ?? ''; },
     setQuality(q: QualityLevel) { settings = { ...settings, quality: q }; applyQuality(q); },
   };
 }
