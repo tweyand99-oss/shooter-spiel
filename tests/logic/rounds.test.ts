@@ -53,12 +53,12 @@ test('höchstens maxAlive gleichzeitig', () => {
 
 test('Prüfschwerpunkt 2: Wechsel auf 1 Spieler senkt remaining anteilig, nie unter alive', () => {
   const rm = new RoundManager(2);
-  rm.startAt(5); // 2 Spieler: round((6+10)*1.5) = 24
+  rm.startAt(4); // 2 Spieler: round((6+7.5)*1.5) = 20 (Runde 5 ist seit Stufe 2a Hunderunde)
   run(rm, 4); // ein paar Zombies sind unterwegs
   const alive = rm.alive;
-  expect(rm.remaining).toBe(24);
-  rm.setPlayers(1); // 1 Spieler: 16 → 24 * 16/24 = 16
-  expect(rm.remaining).toBe(16);
+  expect(rm.remaining).toBe(20);
+  rm.setPlayers(1); // 1 Spieler: 14 → 20 * 14/20 = 14
+  expect(rm.remaining).toBe(14);
   expect(rm.remaining).toBeGreaterThanOrEqual(alive);
 
   const rm2 = new RoundManager(2);

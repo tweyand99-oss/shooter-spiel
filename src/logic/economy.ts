@@ -4,9 +4,16 @@ export type EarnKind = 'treffer' | 'kill' | 'kopfschussKill' | 'nahkampfKill' | 
 
 export class Wallet {
   points: number = POINTS.start;
+  /** Doppelte Punkte / Blutmond: 2, sonst 1. */
+  multiplier = 1;
 
   earn(kind: EarnKind): void {
-    this.points += POINTS[kind];
+    this.points += POINTS[kind] * this.multiplier;
+  }
+
+  /** Feste Belohnung (Boss, Drops), ebenfalls mit Multiplikator. */
+  bonus(n: number): void {
+    this.points += n * this.multiplier;
   }
 
   trySpend(n: number): boolean {

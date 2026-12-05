@@ -1,4 +1,4 @@
-import { createRenderer, createBaseScene } from './engine/renderer';
+import { createRenderer, createBaseScene, applyAtmosphere } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
 import { Game } from './engine/game';
@@ -10,6 +10,7 @@ import { GameAudio } from './engine/audio';
 import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
 import { loadSettings, saveSettings, type Settings } from './logic/settings';
 import { ROOM_ALPHABET } from './logic/net-protocol';
+import { SPECIAL_MESSAGES } from './logic/special-rounds';
 import { Hud } from './ui/hud';
 import { Menu, codeInput } from './ui/menu';
 import { showSettings } from './ui/settings-menu';
@@ -58,6 +59,8 @@ function applyQuality(q: QualityLevel) {
     game.maxDecals = p.maxDecals;
     game.zombies.lowQuality = q === 'niedrig';
   }
+  // Lava-Punktlichter kosten viel; auf „niedrig“ leuchtet nur das Material
+  scene.traverse((o) => { if (o.userData.lavaLight) o.visible = q !== 'niedrig'; });
 }
 applyQuality(quality);
 
@@ -91,10 +94,16 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
   g.aimAssist = settings.aimAssist;
   g.zombies.lowQuality = quality === 'niedrig';
+  applyQuality(quality);
   g.onEvent((e) => {
     audio.onGameEvent(e, g.localIndex);
     if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
-    if (e.kind === 'runde') hud.toast(`Runde ${e.round}`, 2.5);
+    if (e.kind === 'runde') {
+      hud.toast(`Runde ${e.round}`, 2.5);
+      const text = SPECIAL_MESSAGES[e.type];
+      if (text) hud.special(text, e.type);
+    }
+    if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.toast(e.name, 2);
     if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
   });
   game = g;
@@ -318,16 +327,33 @@ function simulate(dt: number) {
 setInterval(() => {
   if (!game || (mode !== 'host' && mode !== 'gast')) return;
   const since = performance.now() - lastSimAt;
-  if (since > 150) { input.update(0); simulate(Math.min(since / 1000, 0.1)); }
+  if (since <= 150) return;
+  input.update(0);
+  // die ganze verstrichene Zeit nachrechnen (in Schritten ≤ 0,1 s, höchstens 0,5 s auf einmal)
+  let rest = Math.min(since / 1000, 0.5);
+  while (rest > 1e-6) {
+    const step = Math.min(rest, 0.1);
+    simulate(step);
+    rest -= step;
+  }
 }, 50);
 
 let last = performance.now();
 let lastFpsUpdate = 0;
+let atmosphere = '';
+function updateAtmosphere() {
+  const type = game ? game.rounds.type : 'normal';
+  if (type === atmosphere) return;
+  atmosphere = type;
+  applyAtmosphere(scene, type);
+}
+
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   input.update(dt);
   if (menu.isOpen) menu.updateGamepad(input.gamepad, dt);
+  updateAtmosphere();
 
   if (game) {
     guestHook?.onFrame();
@@ -379,5 +405,6 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     get level() { return game?.level; },
     get net() { return net; },
     get quality() { return quality; },
+    setQuality(q: QualityLevel) { settings = { ...settings, quality: q }; applyQuality(q); },
   };
 }

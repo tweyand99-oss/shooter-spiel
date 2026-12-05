@@ -25,3 +25,10 @@ test('Punkte je Ereignis', () => {
   w.earn('treffer'); w.earn('kill'); w.earn('nahkampfKill'); w.earn('brett');
   expect(w.points).toBe(600 + 10 + 60 + 130 + 10);
 });
+
+test('Multiplikator verdoppelt Punkte', () => {
+  const w = new Wallet();
+  w.multiplier = 2;
+  w.earn('kill');
+  expect(w.points).toBe(620);
+});

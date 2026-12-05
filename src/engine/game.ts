@@ -10,7 +10,13 @@ import type { Vec3 } from '../logic/vec3';
 import type { Level } from './map-loader';
 import type { PhysicsWorld } from './physics';
 import { Player } from './player';
-import { ZombieSystem, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
+import { ZombieSystem, SPECIAL, type BarricadeSpot, type Zombie, type ZombiePart } from './zombies';
+import { HazardView } from './hazard-view';
+import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
+import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
+import { DropsView } from './drops-view';
+import { SPECIAL_ROUNDS } from '../logic/special-rounds';
+import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
 import { WeaponView } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
@@ -23,16 +29,24 @@ export type GameEvent =
   | { kind: 'schuss'; player: number; weapon: WeaponId }
   | { kind: 'treffer'; player: number; kopf: boolean; kill: boolean }
   | { kind: 'kill'; player: number; zone: HitZone }
-  | { kind: 'spielerTreffer'; player: number; dmg: number }
+  | { kind: 'spielerTreffer'; player: number; dmg: number; by?: ZombieKind }
   | { kind: 'brett'; id: string; boards: number }
   | { kind: 'kauf'; player: number; what: string }
   | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number }
   | { kind: 'stoss'; player: number; dx: number; dz: number }
-  | { kind: 'runde'; round: number }
+  | { kind: 'runde'; round: number; type: RoundType }
   | { kind: 'nachladen'; player: number }
-  | { kind: 'spielEnde'; round: number };
+  | { kind: 'spielEnde'; round: number }
+  | { kind: 'schrei'; x: number; z: number }
+  | { kind: 'panzer'; part: 'helm' | 'weste' }
+  | { kind: 'stampfer'; x: number; z: number }
+  | { kind: 'boss'; round: number }
+  | { kind: 'gefahr'; hazard: 'saeure' | 'brand'; x: number; z: number; ttl: number }
+  | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
 export interface Slot {
+  /** Gedränge-Erkennung: seit wann steckt der Spieler fest, und wo. */
+  stuck?: { time: number; x: number; z: number };
   index: number;
   player: Player;
   input: PlayerInput;
@@ -67,6 +81,10 @@ export interface HudState {
   gameOver: boolean;
   lowHealth: boolean;
   reloadKey: string;
+  /** Lebensleiste des Bosses, solange einer lebt. */
+  boss?: { name: string; frac: number };
+  /** Restsekunden „Doppelte Punkte“. */
+  doubleSec?: number;
 }
 
 const PAD_NAMES: Record<number, string> = {
@@ -114,6 +132,10 @@ export class Game {
   private eventCbs: ((e: GameEvent) => void)[] = [];
   private readonly sceneRef: THREE.Scene;
   private meleeKill = false;
+  private readonly hazardView: HazardView;
+  /** Aufsammelbare Drops (Munition, Doppelte Punkte, …). */
+  readonly drops = new DropManager();
+  private readonly dropsView: DropsView;
 
   constructor(
     scene: THREE.Scene,
@@ -144,6 +166,25 @@ export class Game {
     const sim = this.role !== 'gast';
     this.zombies = new ZombieSystem(scene, sim ? level.navMesh : null, sim ? level.navQuery : null, this.barricadeSpots);
     this.zombies.onKilled((z, by, zone) => this.onZombieKilled(z, by, zone));
+    this.zombies.attachPhysics(physics);
+    this.zombies.onHazard((h) => this.emit({ kind: 'gefahr', hazard: h.kind, x: h.pos.x, z: h.pos.z, ttl: h.left }));
+    this.hazardView = new HazardView(scene);
+    this.dropsView = new DropsView(scene);
+    this.zombies.onScream((z) => {
+      this.rounds.hurry(SPECIAL.screamHurry);
+      this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
+    });
+    this.zombies.onArmorBreak((_z, part) => this.emit({ kind: 'panzer', part }));
+    this.zombies.onStomp((z, hit) => {
+      this.emit({ kind: 'stampfer', x: z.position.x, z: z.position.z });
+      for (const p of hit) {
+        const slot = this.slots.find((s) => s.player === p);
+        if (!slot) continue;
+        this.emit({ kind: 'spielerTreffer', player: slot.index, dmg: 40 });
+        if (slot.remote) this.emit({ kind: 'stoss', player: slot.index, dx: p.position.x - z.position.x, dz: p.position.z - z.position.z });
+      }
+    });
+    this.rounds.onBossDue(() => { if (this.role !== 'gast') this.spawnBoss(); });
     this.zombies.onBoardTorn((spot) => {
       this.updateBoards(spot);
       this.emit({ kind: 'brett', id: spot.barricade.id, boards: spot.barricade.boards });
@@ -151,7 +192,7 @@ export class Game {
     this.zombies.onAttack((z, player, kind, dmg) => {
       const slot = this.slots.find((s) => s.player === player);
       if (!slot) return;
-      this.emit({ kind: 'spielerTreffer', player: slot.index, dmg });
+      this.emit({ kind: 'spielerTreffer', player: slot.index, dmg, by: z.kind });
       if (kind === 'tritt' && slot.remote) this.emit({ kind: 'stoss', player: slot.index, dx: player.position.x - z.position.x, dz: player.position.z - z.position.z });
     });
 
@@ -229,6 +270,7 @@ export class Game {
     if (this.role === 'gast') { this.updateGuest(dt); return; }
     this.now += dt;
     const active = this.slots.filter((s) => s.connected);
+    this.updateMultipliers();
 
     for (const s of active) {
       if (s.remote) {
@@ -236,13 +278,18 @@ export class Game {
         if (ri.hasData && ri.pos && !s.player.dead) s.player.syncRemote(dt, ri.pos[0], ri.pos[1], ri.pos[2], ri.yaw ?? 0, ri.pitch ?? 0, !!ri.crouched);
       } else {
         s.player.update(dt, this.inputOf(s));
+        this.unstick(s, dt);
       }
       if (s.player.dead) continue;
       if (s.index === this.localIndex) this.applyAimAssist(s, dt);
       this.updateWeapons(s, dt);
       this.updateInteraction(s);
       this.applyLava(s, dt);
+      this.applyHazards(s, dt);
+      const d = this.drops.tryPickup(s.player.position);
+      if (d) this.pickUpDrop(d, s);
     }
+    for (const d of this.drops.update(dt)) this.emit({ kind: 'drop', action: 'weg', id: d.id });
     this.physics.step(dt);
 
     if (this.roundsEnabled) {
@@ -250,6 +297,8 @@ export class Game {
       if (phase === 'spawn') this.spawnZombie();
     }
     this.zombies.update(dt, active.map((s) => s.player));
+    this.hazardView.sync(this.zombies.hazards.list);
+    this.dropsView.sync(this.drops.drops, dt);
     this.updateBox(dt);
 
     // Spiel vorbei, wenn alle verbundenen Spieler tot sind
@@ -307,7 +356,14 @@ export class Game {
       gameOver: this.gameOver,
       lowHealth: s.player.health < 40,
       reloadKey: keyLabel('nachladen', s.input.device, this.bindingsOf(s)),
+      boss: this.bossHud(),
+      doubleSec: this.drops.doubleActive ? this.drops.doubleLeft : undefined,
     };
+  }
+
+  private bossHud(): HudState['boss'] {
+    const b = this.zombies.list.find((z) => z.kind === 'boss' && z.state !== 'tot');
+    return b ? { name: ZOMBIE_STATS.boss.label, frac: Math.max(0, b.hp / b.maxHp) } : undefined;
   }
 
   private bindingsOf(s: Slot): typeof DEFAULT_BINDINGS {
@@ -339,7 +395,11 @@ export class Game {
         p: [z.position.x, z.position.y, z.position.z] as [number, number, number],
         s: ({ zumFenster: 0, reisst: 1, durch: 2, jagt: 3, tot: 4 } as const)[z.state] + (z.crawling ? 8 : 0),
         hp: Math.max(0, z.hp),
+        k: ZOMBIE_KINDS.indexOf(z.kind),
+        a: (z.armorVisible.helm ? 1 : 0) | (z.armorVisible.weste ? 2 : 0),
       })),
+      roundType: ROUND_TYPES.indexOf(this.rounds.type),
+      doubleLeft: this.drops.doubleLeft,
     };
   }
 
@@ -347,6 +407,9 @@ export class Game {
   applySnapshot(m: Extract<NetMsg, { t: 'snap' }>, recvTimeSec: number) {
     this.lastSnap = m;
     this.interp.push(recvTimeSec, m.zombies);
+    this.rounds.type = ROUND_TYPES[m.roundType] ?? 'normal';
+    this.drops.doubleLeft = m.doubleLeft;
+    this.updateMultipliers();
     this.gameOver = m.gameOver;
     // Host-Figur
     const host = m.players[0];
@@ -410,6 +473,17 @@ export class Game {
       case 'spielEnde':
         this.gameOver = true;
         break;
+      case 'drop':
+        if (data.action === 'neu' && data.drop) {
+          const d = data.drop as Drop;
+          if (!this.drops.drops.some((x) => x.id === d.id)) this.drops.spawn(d.kind, d.pos, d.id);
+        } else {
+          this.drops.remove(Number(data.id));
+        }
+        break;
+      case 'gefahr':
+        this.zombies.hazards.add(data.hazard as 'saeure' | 'brand', { x: Number(data.x), y: 0, z: Number(data.z) }, Number(data.ttl));
+        break;
     }
     this.emit({ kind, ...data } as GameEvent);
   }
@@ -419,6 +493,7 @@ export class Game {
     const s = this.local;
     const inp = this.inputOf(s);
     s.player.update(dt, inp);
+    this.unstick(s, dt);
     this.physics.step(dt);
     if (!s.player.dead) this.applyAimAssist(s, dt);
     if (!s.player.dead) {
@@ -446,8 +521,11 @@ export class Game {
       let z = this.zombies.list.find((q) => q.id === id);
       if (!z) {
         if ((zs.s & 7) === 4) continue;
-        z = this.zombies.spawn({ x: zs.p[0], y: zs.p[1], z: zs.p[2] }, Math.max(1, zs.hp), 'gehen', undefined, id);
+        z = this.zombies.spawn({ x: zs.p[0], y: zs.p[1], z: zs.p[2] }, Math.max(1, zs.hp), 'gehen', undefined, id, ZOMBIE_KINDS[zs.k] ?? 'normal');
+        z.armor = undefined; // Panzerung rechnet der Host; der Gast zeigt nur, was er meldet
       }
+      if (z.state !== 'tot') z.hp = Math.max(1, zs.hp);
+      z.visual.setArmor(!!(zs.a & 1), !!(zs.a & 2));
       z.puppetTarget = { x: zs.p[0], y: zs.p[1], z: zs.p[2] };
       z.state = z.state === 'tot' ? 'tot' : (['zumFenster', 'reisst', 'durch', 'jagt', 'tot'] as const)[zs.s & 7];
       if ((zs.s & 8) && !z.crawling) this.zombies.makeCrawl(z, 'bein_l');
@@ -455,6 +533,9 @@ export class Game {
     }
     for (const z of [...this.zombies.list]) if (!seen.has(z.id) && z.state !== 'tot') this.zombies.remove(z);
     this.zombies.update(dt, []);
+    this.drops.update(dt);
+    this.hazardView.sync(this.zombies.hazards.list);
+    this.dropsView.sync(this.drops.drops, dt);
     this.updateBox(dt);
     this.updateView(dt);
   }
@@ -580,13 +661,29 @@ export class Game {
 
   // --- Zombies & Runden --------------------------------------------------
 
-  private spawnZombie() {
+  /** Neuen Zombie erzeugen (Art nach Runde, oder fest vorgegeben). Kriecher kommen aus Gullys. */
+  spawnZombie(forced?: ZombieKind): Zombie | null {
     const living = this.slots.filter((s) => s.connected && !s.player.dead).map((s) => s.player.position);
-    const spawns = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
-    if (spawns.length === 0) return;
-    const farEnough = spawns.filter((sp) => living.every((p) => Math.hypot(p.x - sp.pos.x, p.z - sp.pos.z) > 8));
-    const pool = farEnough.length > 0 ? farEnough : spawns;
-    const sp = pool[Math.floor(Math.random() * pool.length)];
+    const r = this.rounds.round;
+    const alive = this.zombies.list.filter((z) => z.state !== 'tot');
+    const kind = forced ?? (this.rounds.type === 'hunde' ? 'hund' : null) ?? pickKind(r, Math.random, alive.filter((z) => z.kind !== 'normal').length, alive.length);
+    const health = zombieHealth(r) * ZOMBIE_STATS[kind].hpFactor;
+    const farFrom = <T,>(list: T[], get: (t: T) => Vec3) => {
+      const far = list.filter((t) => living.every((p) => Math.hypot(p.x - get(t).x, p.z - get(t).z) > 8));
+      const pool = far.length > 0 ? far : list;
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    if (kind === 'kriecher' && this.level.data.gullies.length > 0) {
+      const g = farFrom(this.level.data.gullies, (v) => v);
+      return this.zombies.spawn(g, health, zombieSpeed(r), undefined, undefined, 'kriecher');
+    }
+    const open = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
+    if (open.length === 0) return null;
+    // Hunde kommen nur von der Straße (Spawns ohne Fenster in der Nähe) und jagen direkt
+    const street = open.filter((sp) => this.barricadeSpots.every((b) => Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z) >= 12));
+    const spawns = kind === 'hund' && street.length > 0 ? street : open;
+    const sp = farFrom(spawns, (s) => s.pos);
+    if (kind === 'hund') return this.zombies.spawn(sp.pos, health, zombieSpeed(r), undefined, undefined, 'hund');
     // Spawn hinter einem Fenster? Dann muss er durch die nächste Barrikade.
     let via: BarricadeSpot | undefined;
     let best = 12;
@@ -594,13 +691,50 @@ export class Game {
       const d = Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z);
       if (d < best) { best = d; via = b; }
     }
-    const r = this.rounds.round;
-    this.zombies.spawn(sp.pos, zombieHealth(r), zombieSpeed(r), via);
+    // ohne Gullys auf der Karte wird ein Kriecher zum normalen Zombie
+    const k = kind === 'kriecher' ? 'normal' : kind;
+    return this.zombies.spawn(sp.pos, k === kind ? health : zombieHealth(r), zombieSpeed(r), via, undefined, k);
   }
 
-  private onZombieKilled(_z: Zombie, by: number, zone: HitZone) {
+  /** Boss am Straßen-Spawn mit dem größten Abstand zu den Spielern (oder an `at`, für Tests). */
+  spawnBoss(at?: Vec3): Zombie {
+    const r = this.rounds.round;
+    const players = this.slots.filter((s) => s.connected).length;
+    const living = this.slots.filter((s) => s.connected && !s.player.dead).map((s) => s.player.position);
+    let pos = at;
+    if (!pos) {
+      const open = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
+      let best = -1;
+      for (const sp of open) {
+        const d = Math.min(...living.map((p) => Math.hypot(p.x - sp.pos.x, p.z - sp.pos.z)), 1e9);
+        if (d > best) { best = d; pos = sp.pos; }
+      }
+      pos ??= this.level.data.playerStarts[0];
+    }
+    const health = ZOMBIE_STATS.boss.hpFactor * Math.max(1, players) * zombieHealth(r);
+    this.rounds.addExtra();
+    const z = this.zombies.spawn(pos, health, zombieSpeed(r), undefined, undefined, 'boss');
+    this.emit({ kind: 'boss', round: r });
+    return z;
+  }
+
+  private onZombieKilled(z: Zombie, by: number, zone: HitZone) {
     if (this.role === 'gast') return;
+    this.updateMultipliers();
     this.rounds.onZombieKilled();
+    // Zufalls-Drop nur bei Kills durch Spieler (nicht Boss/Hunde-Sonderdrops doppelt)
+    if (this.slots[by] && z.kind !== 'boss') {
+      const kind = this.drops.roll(Math.random, this.rounds.type);
+      if (kind) this.spawnDrop(kind, z.position);
+    }
+    if (z.kind === 'boss') {
+      for (const s of this.slots) if (s.connected) s.wallet.bonus(500);
+      this.spawnDrop('munition', z.position);
+    }
+    // Letzter Hund der Hunderunde: volle Munition
+    if (z.kind === 'hund' && this.rounds.type === 'hunde' && this.rounds.remaining === 0) {
+      this.spawnDrop('munition', z.position);
+    }
     const slot = this.slots[by];
     if (slot) {
       if (this.meleeKill) slot.wallet.earn('nahkampfKill');
@@ -612,6 +746,8 @@ export class Game {
 
   private onRoundStart(round: number) {
     this.limiter.newRound();
+    this.drops.newRound();
+    this.zombies.round = round;
     // Im Koop stehen Gefallene zur neuen Runde wieder auf
     for (const s of this.slots) {
       if (s.connected && s.player.dead) {
@@ -620,10 +756,94 @@ export class Game {
         s.player.teleport(start.x, start.y, start.z);
       }
     }
-    this.emit({ kind: 'runde', round });
+    this.emit({ kind: 'runde', round, type: this.rounds.type });
   }
 
   // --- Lava --------------------------------------------------------------
+
+  // --- Drops -------------------------------------------------------------
+
+  /** Punkte-Faktor: Doppelte Punkte × Blutmond. */
+  private updateMultipliers() {
+    const m = (this.drops.doubleActive ? 2 : 1) * (this.rounds.type === 'blutmond' ? SPECIAL_ROUNDS.blutmond.pointFactor : 1);
+    for (const s of this.slots) if (s) s.wallet.multiplier = m;
+  }
+
+  spawnDrop(kind: DropKind, at: Vec3): Drop {
+    const d = this.drops.spawn(kind, { x: at.x, y: 0, z: at.z });
+    this.emit({ kind: 'drop', action: 'neu', id: d.id, drop: d });
+    return d;
+  }
+
+  private pickUpDrop(d: Drop, by: Slot) {
+    switch (d.kind) {
+      case 'munition':
+        for (const s of this.slots) if (s?.connected) for (const w of s.weapons) w.refill();
+        break;
+      case 'doppelt':
+        this.drops.activateDouble();
+        break;
+      case 'feuerregen':
+        for (const z of [...this.zombies.list]) {
+          if (z.state === 'tot') continue;
+          // Boss verliert nur einen Teil seiner LP; alle anderen sterben ohne Einzelpunkte
+          if (z.kind === 'boss') this.zombies.hit(z, 'koerper', z.maxHp * DROP_CONFIG.bossDamageShare, -1);
+          else this.zombies.hit(z, 'koerper', 1e12, -1);
+        }
+        by.wallet.bonus(DROP_CONFIG.feuerregenPoints);
+        break;
+      case 'bretter':
+        for (const b of this.barricadeSpots) {
+          b.barricade.boards = BOARD_COUNT;
+          this.updateBoards(b);
+          this.emit({ kind: 'brett', id: b.barricade.id, boards: b.barricade.boards });
+        }
+        by.wallet.bonus(DROP_CONFIG.bretterPoints);
+        break;
+    }
+    this.updateMultipliers();
+    this.emit({ kind: 'drop', action: 'genommen', id: d.id, by: by.index, name: DROP_NAMES[d.kind] });
+  }
+
+  /**
+   * Steckt ein Spieler über 1 s im Gedränge fest (will laufen, kommt aber keine 0,05 m voran),
+   * wird er 0,6 m in die freieste Richtung geschoben.
+   */
+  private unstick(s: Slot, dt: number) {
+    const p = s.player.position;
+    const [mx, my] = this.inputOf(s).move();
+    // nur Gedränge durch Zombies zählt – gegen Wände und Türen laufen ist kein Feststecken
+    const crowded = this.zombies.list.some((z) => z.state !== 'tot' && Math.hypot(z.position.x - p.x, z.position.z - p.z) < 1.2);
+    if (Math.hypot(mx, my) < 0.2 || s.player.dead || !crowded) { s.stuck = undefined; return; }
+    if (!s.stuck || Math.hypot(p.x - s.stuck.x, p.z - s.stuck.z) >= 0.05) { s.stuck = { time: 0, x: p.x, z: p.z }; return; }
+    s.stuck.time += dt;
+    if (s.stuck.time < 1) return;
+    s.stuck = undefined;
+    const near = this.zombies.list.filter((z) => z.state !== 'tot' && Math.hypot(z.position.x - p.x, z.position.z - p.z) < 3);
+    const R = this.physics.rapier;
+    let best: { x: number; z: number } | null = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const dx = Math.sin(a), dz = Math.cos(a);
+      // Wände in dieser Richtung? (Zombie- und Spieler-Körper zählen nicht)
+      const ray = new R.Ray({ x: p.x, y: p.y + 0.9, z: p.z }, { x: dx, y: 0, z: dz });
+      const wall = this.physics.world.castRay(ray, 1.0, true, R.QueryFilterFlags.EXCLUDE_KINEMATIC);
+      if (wall) continue;
+      const tx = p.x + dx * 0.6, tz = p.z + dz * 0.6;
+      const score = Math.min(9, ...near.map((z) => Math.hypot(z.position.x - tx, z.position.z - tz)));
+      if (score > bestScore) { bestScore = score; best = { x: tx, z: tz }; }
+    }
+    if (best) s.player.teleport(best.x, p.y, best.z);
+  }
+
+  /** Säure und Brandspuren schaden nur Spielern am Boden. */
+  private applyHazards(s: Slot, dt: number) {
+    const p = s.player.position;
+    if (p.y > 0.6) return;
+    const dps = this.zombies.hazards.damageAt(p);
+    if (dps > 0) s.player.takeDamage(dps * dt);
+  }
 
   private applyLava(s: Slot, dt: number) {
     const p = s.player.position;

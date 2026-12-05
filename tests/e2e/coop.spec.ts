@@ -51,9 +51,9 @@ test('Koop: Gast tritt bei und sieht die Zombies des Hosts', async ({ context })
 test('Prüfschwerpunkt 2: Gast schließt den Tab → Host spielt alleine weiter', async ({ context }) => {
   test.setTimeout(45_000);
   const { host, guest } = await connect(context);
-  await host.evaluate(() => { (window as Any).__game.game.rounds.startAt(5); });
+  await host.evaluate(() => { (window as Any).__game.game.rounds.startAt(4); });
   const before = await host.evaluate(() => (window as Any).__game.game.rounds.remaining);
-  expect(before).toBe(24); // 2 Spieler, Runde 5
+  expect(before).toBe(20); // 2 Spieler, Runde 4
   await guest.close();
   await host.waitForFunction(() => (window as Any).__game.game.slots[1].connected === false, undefined, { timeout: 10_000 });
   const r = await host.evaluate(() => ({
@@ -62,7 +62,7 @@ test('Prüfschwerpunkt 2: Gast schließt den Tab → Host spielt alleine weiter'
     avatar: !!(window as Any).__game.scene.getObjectByName('mitspieler'),
   }));
   expect(r.players).toBe(1);
-  expect(r.remaining).toBe(16);
+  expect(r.remaining).toBe(14);
   expect(r.avatar).toBe(false);
   await expect(host.getByText('Du spielst alleine weiter')).toBeVisible();
 });
@@ -86,4 +86,75 @@ test('Prüfschwerpunkt 1: Beitritt ohne Host scheitert nach höchstens 15 s mit 
   await expect(page.locator('#fehler-erneut')).toBeVisible();
   await page.locator('#fehler-solo').click();
   await page.waitForFunction(() => (window as Any).__game?.game?.role === 'solo');
+});
+
+test('Review Focus 3: Gast sieht Art, Panzerung, Rundenart und Drops des Hosts', async ({ context }) => {
+  test.setTimeout(60_000);
+  const { host, guest } = await connect(context);
+  // Gepanzerter mit Helm
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.roundsEnabled = false;
+    const z = g.zombies.spawn({ x: -14, y: 0, z: 3 }, 5000, 'gehen', undefined, undefined, 'gepanzert');
+    z.frozen = true;
+    (window as Any).__z = z;
+  });
+  await guest.waitForFunction(() => {
+    const z = (window as Any).__game.game.zombies.list[0];
+    return z && z.kind === 'gepanzert' && z.visual && z.armorVisible?.helm === true;
+  }, undefined, { timeout: 5000 });
+  // Host bricht den Helm
+  await host.evaluate(() => { const g = (window as Any).__game.game; const z = (window as Any).__z; g.zombies.hit(z, 'kopf', z.armor.helm, 0, 'kopf'); });
+  await guest.waitForFunction(() => (window as Any).__game.game.zombies.list[0]?.armorVisible?.helm === false, undefined, { timeout: 5000 });
+  // Blutmond
+  await host.evaluate(() => { (window as Any).__game.game.rounds.type = 'blutmond'; });
+  await guest.waitForFunction(() => (window as Any).__game.game.rounds.type === 'blutmond', undefined, { timeout: 5000 });
+  // Drop neben dem Gast → Gast hebt auf → beide haben Faktor 2 (Blutmond aus, damit nur der Drop zählt)
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.rounds.type = 'normal';
+    const gp = g.slots[1].player.position;
+    g.spawnDrop('doppelt', { x: gp.x + 4, y: 0, z: gp.z });
+  });
+  await guest.waitForFunction(() => (window as Any).__game.game.drops.drops.length === 1, undefined, { timeout: 5000 });
+  await guest.evaluate(() => {
+    const g = (window as Any).__game.game;
+    const d = g.drops.drops[0];
+    g.local.player.teleport(d.pos.x, 0, d.pos.z);
+  });
+  await host.waitForFunction(() => (window as Any).__game.game.slots.every((s: Any) => s.wallet.multiplier === 2), undefined, { timeout: 5000 });
+  await guest.waitForFunction(() => {
+    const g = (window as Any).__game.game;
+    return g.drops.drops.length === 0 && g.local.wallet.multiplier === 2 && (g.hud().doubleSec ?? 0) > 25;
+  }, undefined, { timeout: 5000 });
+});
+
+test('Koop: Blutmond beim Host färbt beim Gast Nebel und Himmel', async ({ context }) => {
+  test.setTimeout(45_000);
+  const { host, guest } = await connect(context);
+  const before = await guest.evaluate(() => (window as Any).__game.scene.fog.color.getHex());
+  await host.evaluate(() => { const g = (window as Any).__game.game; g.roundsEnabled = false; g.rounds.type = 'blutmond'; });
+  await guest.waitForFunction((b) => (window as Any).__game.scene.fog.color.getHex() !== b, before, { timeout: 5000 });
+});
+
+test('Prüfung 2a #2: eingekeilter Gast wird freigeschoben', async ({ context }) => {
+  test.setTimeout(60_000);
+  const { host, guest } = await connect(context);
+  await guest.evaluate(() => { const pl = (window as Any).__game.game.local.player; pl.teleport(-4, 0, 3); pl.yaw = Math.PI / 2; });
+  await host.waitForTimeout(500);
+  await host.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.roundsEnabled = false;
+    for (const [dx, dz] of [[-0.75, 0], [0.75, 0], [0, -0.75], [0, 0.75]]) g.zombies.debugSpawn(-4 + dx, 3 + dz, 1e6, 'gehen').frozen = true;
+  });
+  await guest.waitForFunction(() => (window as Any).__game.game.zombies.list.length === 4, undefined, { timeout: 5000 });
+  await guest.waitForTimeout(500);
+  const start = await guest.evaluate(() => { const p = (window as Any).__game.game.local.player.position; return { x: p.x, z: p.z }; });
+  await guest.locator('canvas').click();
+  await guest.keyboard.down('KeyW');
+  await guest.waitForFunction((s) => {
+    const p = (window as Any).__game.game.local.player.position;
+    return Math.hypot(p.x - s.x, p.z - s.z) >= 0.5;
+  }, start, { timeout: 4000 });
+  await guest.keyboard.up('KeyW');
 });

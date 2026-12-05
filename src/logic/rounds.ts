@@ -1,3 +1,5 @@
+import { roundType, dogCount, isBossRound, SPECIAL_ROUNDS, type RoundType } from './special-rounds';
+
 export type ZombieSpeed = 'gehen' | 'laufen' | 'rennen';
 export type RoundPhase = 'pause' | 'spawn' | 'laeuft';
 
@@ -44,11 +46,43 @@ export class RoundManager {
   private spawnTimer = 0;
   private betweenRounds = false;
   private roundStartCbs: ((round: number) => void)[] = [];
+  /** Art der laufenden Runde (Hunde, Nebel, Blutmond, Munitionsmangel oder normal). */
+  type: RoundType = 'normal';
+  private total: number;
+  private bossFired = false;
+  private hurryLeft = 0;
+  private bossCbs: (() => void)[] = [];
 
-  constructor(players: 1 | 2) {
+  constructor(players: 1 | 2, private readonly rng: () => number = Math.random) {
     this.players = players;
-    this.remaining = zombieCount(1, players);
+    this.type = roundType(1, rng);
+    this.total = this.countFor(1);
+    this.remaining = this.total;
   }
+
+  private countFor(r: number): number {
+    return this.type === 'hunde' ? dogCount(r, this.players) : zombieCount(r, this.players);
+  }
+
+  private beginRound(r: number) {
+    this.round = r;
+    this.type = roundType(r, this.rng);
+    this.total = this.countFor(r);
+    this.remaining = this.total;
+    this.alive = 0;
+    this.spawnTimer = 0;
+    this.bossFired = false;
+    this.hurryLeft = 0;
+  }
+
+  /** Feuert einmal pro Boss-Runde, sobald die Hälfte der Runde getötet ist. */
+  onBossDue(cb: () => void) { this.bossCbs.push(cb); }
+
+  /** Die nächsten n Spawns ohne Wartezeit (Kreischer). */
+  hurry(n: number) { this.hurryLeft += n; }
+
+  /** Ein zusätzlicher Gegner zählt zur Runde (Boss). */
+  addExtra() { this.remaining++; this.alive++; this.total++; }
 
   get playerCount(): 1 | 2 { return this.players; }
   get pauseSecondsLeft(): number { return Math.max(0, this.pauseLeft); }
@@ -57,11 +91,8 @@ export class RoundManager {
 
   /** Direkt in Runde r starten (ohne Pause) – für Tests und Speicherstände. */
   startAt(r: number) {
-    this.round = r;
-    this.remaining = zombieCount(r, this.players);
-    this.alive = 0;
+    this.beginRound(r);
     this.pauseLeft = 0;
-    this.spawnTimer = 0;
     this.betweenRounds = false;
   }
 
@@ -73,10 +104,7 @@ export class RoundManager {
       if (this.betweenRounds) {
         // Rundenzahl springt erst mit dem Start der neuen Runde um
         this.betweenRounds = false;
-        this.round++;
-        this.remaining = zombieCount(this.round, this.players);
-        this.alive = 0;
-        this.spawnTimer = 0;
+        this.beginRound(this.round + 1);
       }
       this.roundStartCbs.forEach((cb) => cb(this.round));
     }
@@ -87,9 +115,11 @@ export class RoundManager {
     }
     this.spawnTimer -= dt;
     const toSpawn = this.remaining - this.alive;
-    if (toSpawn > 0 && this.alive < maxAlive(this.players) && this.spawnTimer <= 0) {
+    const ready = this.spawnTimer <= 0 || this.hurryLeft > 0;
+    if (toSpawn > 0 && this.alive < maxAlive(this.players) && ready) {
+      if (this.spawnTimer > 0) this.hurryLeft--;
       this.alive++;
-      this.spawnTimer = spawnInterval(this.round);
+      this.spawnTimer = this.type === 'hunde' ? SPECIAL_ROUNDS.dogSpawnSec : spawnInterval(this.round);
       return 'spawn';
     }
     return 'laeuft';
@@ -98,13 +128,18 @@ export class RoundManager {
   onZombieKilled(): void {
     if (this.alive > 0) this.alive--;
     if (this.remaining > 0) this.remaining--;
+    if (!this.bossFired && isBossRound(this.round) && this.remaining <= this.total / 2) {
+      this.bossFired = true;
+      this.bossCbs.forEach((cb) => cb());
+    }
   }
 
   /** Spielerzahl ändert sich mitten in der Runde (z. B. Gast verlässt das Spiel). */
   setPlayers(n: 1 | 2): void {
     if (n === this.players) return;
-    const factor = zombieCount(this.round, n) / zombieCount(this.round, this.players);
+    const before = this.countFor(this.round);
     this.players = n;
+    const factor = this.countFor(this.round) / before;
     this.remaining = Math.max(this.alive, Math.round(this.remaining * factor));
   }
 }

@@ -61,6 +61,27 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   };
 }
 
+/** Stimmung je Rundenart [C]: Nebeldichte, Horizont- und Himmelsfarbe. */
+const MOOD = {
+  normal: { fog: 0.015, horizon: 0x6b4a5c, top: 0x14182e },
+  nebel: { fog: 0.06, horizon: 0x6b6470, top: 0x2a2a36 },
+  blutmond: { fog: 0.02, horizon: 0x8a1810, top: 0x2a0505 },
+} as const;
+
+/** Nebel und Himmel an die Rundenart anpassen (Nebelrunde, Blutmond, sonst normal). */
+export function applyAtmosphere(scene: THREE.Scene, type: string) {
+  const m = type === 'nebel' ? MOOD.nebel : type === 'blutmond' ? MOOD.blutmond : MOOD.normal;
+  const fog = scene.fog as THREE.FogExp2;
+  fog.density = m.fog;
+  fog.color.setHex(m.horizon);
+  const sky = scene.getObjectByName('himmel') as THREE.Mesh | undefined;
+  const mat = sky?.material as THREE.ShaderMaterial | undefined;
+  if (mat) {
+    (mat.uniforms.bottom.value as THREE.Color).setHex(m.horizon);
+    (mat.uniforms.top.value as THREE.Color).setHex(m.top);
+  }
+}
+
 /** Grundszene: Boden, Himmel-Farbverlauf, schwacher Nebel, Licht. */
 export function createBaseScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; ground: THREE.Mesh } {
   const scene = new THREE.Scene();
@@ -76,7 +97,7 @@ export function createBaseScene(): { scene: THREE.Scene; camera: THREE.Perspecti
       fog: false,
       uniforms: {
         top: { value: new THREE.Color(0x14182e) },
-        bottom: { value: horizon },
+        bottom: { value: horizon.clone() },
       },
       vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){ float h = clamp(normalize(vPos).y * 1.4 + 0.1, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, h), 1.0); }',
