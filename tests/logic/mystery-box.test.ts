@@ -1,0 +1,56 @@
+import { test, expect } from 'vitest';
+import { MysteryBox, BOX_COST, MOVE_CHANCE, MIN_ROLLS_BEFORE_MOVE } from '../../src/logic/mystery-box';
+import { WEAPONS, type WeaponId } from '../../src/logic/weapons';
+
+const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+test('Konstanten', () => {
+  expect(BOX_COST).toBe(950);
+  expect(new MysteryBox(3).cost).toBe(950);
+  expect(MOVE_CHANCE).toBe(0.12);
+  expect(MIN_ROLLS_BEFORE_MOVE).toBe(4);
+});
+
+test('zieht nie eine Waffe, die der Spieler trägt', () => {
+  const rng = seeded(42);
+  const current: WeaponId[] = ['pistole', 'smg'];
+  for (let i = 0; i < 2000; i++) {
+    const box = new MysteryBox(3); // neue Kiste: kein Umzug in den ersten Zügen
+    const r = box.roll(rng, current);
+    expect(current).not.toContain(r);
+  }
+});
+
+test('Anteil Stufe 3 liegt bei 15 % ± 2 %', () => {
+  const rng = seeded(7);
+  let t3 = 0, n = 0;
+  for (let i = 0; i < 10000; i++) {
+    const box = new MysteryBox(3);
+    const r = box.roll(rng, []);
+    if (r === 'umzug') continue;
+    n++;
+    if (WEAPONS[r].tier === 3) t3++;
+  }
+  expect(n).toBe(10000);
+  expect(t3 / n).toBeGreaterThan(0.13);
+  expect(t3 / n).toBeLessThan(0.17);
+});
+
+test('in den ersten 4 Zügen nie ein Umzug', () => {
+  const always = () => 0; // würde jeden möglichen Umzug auslösen
+  const box = new MysteryBox(3);
+  for (let i = 0; i < 4; i++) expect(box.roll(always, [])).not.toBe('umzug');
+  expect(box.roll(always, [])).toBe('umzug');
+  expect(box.spotIndex).toBe(1);
+});
+
+test('Umzug wechselt reihum den Platz und setzt den Zähler zurück', () => {
+  const always = () => 0;
+  const box = new MysteryBox(2);
+  for (let i = 0; i < 4; i++) box.roll(always, []);
+  box.roll(always, []);
+  expect(box.spotIndex).toBe(1);
+  for (let i = 0; i < 4; i++) expect(box.roll(always, [])).not.toBe('umzug');
+  expect(box.roll(always, [])).toBe('umzug');
+  expect(box.spotIndex).toBe(0);
+});
