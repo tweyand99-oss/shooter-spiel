@@ -1,0 +1,204 @@
+import type { GameEvent } from './game';
+import type { WeaponId } from '../logic/weapons';
+
+/**
+ * Ton: Musik und Effekte über getrennte Lautstärke-Regler (GainNodes).
+ * Effekte werden vorerst im Code erzeugt (eigene Arbeit, keine fremden Dateien).
+ * Musikdateien (CC0) können später in MUSIC_FILES eingetragen werden;
+ * fehlt eine Datei, wird sie stumm übersprungen.
+ */
+export const MUSIC_FILES: string[] = [];
+
+export class GameAudio {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private sfx!: GainNode;
+  private music!: GainNode;
+  private noise!: AudioBuffer;
+  private heartTimer = 0;
+  private groanTimer = 2;
+  private sfxVol = 0.8;
+  private musicVol = 0.5;
+
+  /** Muss nach einer Nutzer-Aktion (Klick/Taste) aufgerufen werden. */
+  unlock() {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ctx = new AC();
+    } catch {
+      return;
+    }
+    const c = this.ctx;
+    this.master = c.createGain();
+    this.master.connect(c.destination);
+    this.sfx = c.createGain();
+    this.sfx.gain.value = this.sfxVol;
+    this.sfx.connect(this.master);
+    this.music = c.createGain();
+    this.music.gain.value = this.musicVol;
+    this.music.connect(this.master);
+    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    void this.startMusic();
+  }
+
+  setVolumes(sfx: number, music: number) {
+    this.sfxVol = sfx;
+    this.musicVol = music;
+    if (this.ctx) {
+      this.sfx.gain.value = sfx;
+      this.music.gain.value = music;
+    }
+  }
+
+  private async startMusic() {
+    if (!this.ctx || MUSIC_FILES.length === 0) return;
+    for (const f of MUSIC_FILES) {
+      try {
+        const res = await fetch(f);
+        if (!res.ok) continue;
+        const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(this.music);
+        src.start();
+        return;
+      } catch {
+        /* fehlt → stumm weiter */
+      }
+    }
+  }
+
+  // --- Bausteine -----------------------------------------------------------
+
+  private burst(dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'lowpass', pan = 0, delay = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const p = c.createStereoPanner();
+    p.pan.value = pan;
+    src.connect(f).connect(g).connect(p).connect(this.sfx);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
+  private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'sine', endFreq?: number, delay = 0, pan = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const p = c.createStereoPanner();
+    p.pan.value = pan;
+    o.connect(g).connect(p).connect(this.sfx);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  // --- Effekte -------------------------------------------------------------
+
+  shot(w: WeaponId, local: boolean) {
+    const v = local ? 1 : 0.35;
+    if (w === 'schrotflinte') { this.burst(0.35, 900, 0.7, 0.9 * v); this.tone(70, 0.25, 0.5 * v, 'sine', 40); }
+    else if (w === 'pistole') { this.burst(0.12, 2400, 0.8, 0.6 * v); this.tone(140, 0.08, 0.3 * v, 'square', 60); }
+    else { this.burst(0.1, 1800, 0.9, 0.55 * v); this.tone(110, 0.07, 0.25 * v, 'square', 55); }
+  }
+
+  hit(head: boolean, kill: boolean) {
+    this.tone(head ? 1800 : 1200, 0.05, 0.25, 'triangle');
+    if (head) this.tone(2600, 0.12, 0.18, 'sine', 2400, 0.03);
+    if (kill) this.burst(0.18, 400, 1.2, 0.35, 'lowpass', 0, 0.02);
+  }
+
+  hurt() { this.burst(0.25, 250, 1, 0.8); this.tone(90, 0.2, 0.4, 'sine', 50); }
+  board() { this.burst(0.08, 700, 4, 0.5, 'bandpass'); this.burst(0.06, 500, 4, 0.4, 'bandpass', 0, 0.09); }
+  buy() { this.tone(880, 0.08, 0.2, 'square'); this.tone(1320, 0.12, 0.2, 'square', undefined, 0.08); }
+  reload() { this.burst(0.05, 3000, 3, 0.3, 'bandpass'); this.burst(0.05, 2200, 3, 0.3, 'bandpass', 0, 0.25); }
+
+  box(state: string) {
+    if (state === 'dreht') [523, 659, 784, 1047, 784, 659].forEach((f, i) => this.tone(f, 0.25, 0.12, 'triangle', undefined, i * 0.45));
+    if (state === 'angebot') this.tone(1047, 0.4, 0.15, 'triangle');
+    if (state === 'umzug') this.tone(400, 1.2, 0.2, 'sawtooth', 120);
+  }
+
+  /** Rundenbeginn: Sirene im 50er-Stil, wird mit jeder Runde verzerrter. */
+  roundStart(round: number) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(320, t);
+    o.frequency.linearRampToValueAtTime(620, t + 1.4);
+    o.frequency.linearRampToValueAtTime(380, t + 3.0);
+    const shaper = c.createWaveShaper();
+    const k = Math.min(400, round * 25);
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = (i / 128) - 1; curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x)); }
+    shaper.curve = curve;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 1800;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+    o.connect(shaper).connect(f).connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + 3.3);
+  }
+
+  /** Zombie-Stöhnen aus Richtung/Entfernung. */
+  groan(distance: number, pan: number) {
+    const v = Math.max(0, 1 - distance / 25) * 0.35;
+    if (v < 0.02 || !this.ctx) return;
+    const base = 70 + Math.random() * 50;
+    this.tone(base, 0.9 + Math.random() * 0.6, v, 'sawtooth', base * 0.7, 0, pan);
+    this.burst(0.7, 300 + Math.random() * 200, 6, v * 0.8, 'bandpass', pan);
+  }
+
+  /** Jeden Frame: Herzschlag bei wenig Leben, gelegentliches Stöhnen. */
+  tick(dt: number, health: number, dead: boolean, zombieSounds: () => { distance: number; pan: number } | null) {
+    if (!this.ctx) return;
+    if (!dead && health < 40) {
+      this.heartTimer -= dt;
+      if (this.heartTimer <= 0) {
+        this.heartTimer = 0.55 + health / 100;
+        this.tone(55, 0.15, 0.5, 'sine', 40);
+        this.tone(50, 0.12, 0.35, 'sine', 38, 0.18);
+      }
+    }
+    this.groanTimer -= dt;
+    if (this.groanTimer <= 0) {
+      this.groanTimer = 0.8 + Math.random() * 2.2;
+      const z = zombieSounds();
+      if (z) this.groan(z.distance, z.pan);
+    }
+  }
+
+  /** Spielereignisse auf Töne abbilden. */
+  onGameEvent(e: GameEvent, localIndex: number) {
+    switch (e.kind) {
+      case 'schuss': this.shot(e.weapon, e.player === localIndex); break;
+      case 'treffer': if (e.player === localIndex) this.hit(e.kopf, e.kill); break;
+      case 'spielerTreffer': if (e.player === localIndex) this.hurt(); break;
+      case 'brett': this.board(); break;
+      case 'kauf': if (e.player === localIndex) this.buy(); break;
+      case 'kiste': this.box(e.state); break;
+      case 'runde': this.roundStart(e.round); break;
+      case 'nachladen': if (e.player === localIndex) this.reload(); break;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('Platzhalter-Siedlung: Marker, Navmesh und Wege', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?start=solo');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { level?: unknown } }).__game?.level);
 
   const r = await page.evaluate(() => {
@@ -40,7 +40,7 @@ test('Platzhalter-Siedlung: Marker, Navmesh und Wege', async ({ page }) => {
 });
 
 test('Spieler kommt nicht durch die verschlossene Haustür', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?start=solo');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { level?: unknown } }).__game?.level);
   await page.locator('canvas').click();
   await page.evaluate(() => {

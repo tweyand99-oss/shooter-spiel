@@ -4,74 +4,324 @@ import { InputManager } from './engine/input';
 import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
+import { NetSession, RemoteInput, type NetBackend } from './engine/net';
+import { attachGuest, attachHost } from './engine/coop';
+import { GameAudio } from './engine/audio';
+import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
+import { loadSettings, saveSettings, type Settings } from './logic/settings';
+import { ROOM_ALPHABET } from './logic/net-protocol';
+import { Hud } from './ui/hud';
+import { Menu, codeInput } from './ui/menu';
+import { showSettings } from './ui/settings-menu';
 
+const params = new URLSearchParams(location.search);
+const backend: NetBackend = params.get('netz') === 'lokal' ? 'lokal' : 'peerjs';
 const canvas = document.getElementById('spiel') as HTMLCanvasElement;
 const fpsEl = document.getElementById('fps') as HTMLDivElement;
-const hintEl = document.getElementById('hinweis') as HTMLDivElement;
 
 const renderer = createRenderer(canvas);
-const { scene, camera } = createBaseScene();
-camera.rotation.order = 'YXZ';
-
-const physics = await initPhysics();
-const level = await buildLevel(buildGrayboxMap(), physics);
-scene.add(level.scene);
-
-const input = new InputManager({ target: window, doc: document });
-const game = new Game(scene, camera, level, physics, input, { players: 1 });
-const player = game.local.player;
+const { scene, camera, sun } = createBaseScene();
 scene.add(camera); // Waffe hängt an der Kamera
+Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
+sun.shadow.camera.updateProjectionMatrix();
 
-// --- Pause (Einzelspieler) -------------------------------------------------
-let paused = true;
-function pause(text: string) {
-  paused = true;
-  hintEl.textContent = text;
-  hintEl.hidden = false;
+let settings: Settings = await loadSettings();
+const input = new InputManager({ target: window, doc: document, bindings: settings.bindings, sensMouse: settings.sensMouse, sensPad: settings.sensPad, invertY: settings.invertY });
+const audio = new GameAudio();
+const hud = new Hud();
+const menu = new Menu();
+
+let game: Game | null = null;
+let mode: 'menu' | 'solo' | 'host' | 'gast' = 'menu';
+let paused = false;
+let net: NetSession | null = null;
+let remote: RemoteInput | null = null;
+let guestHook: { onFrame(): void } | null = null;
+
+// --- Grafikstufen ----------------------------------------------------------
+let quality: QualityLevel = settings.quality === 'auto' ? 'mittel' : settings.quality;
+let auto = new AutoQuality(quality);
+function applyQuality(q: QualityLevel) {
+  quality = q;
+  const p = QUALITY_PRESETS[q];
+  renderer.setPixelRatio(p.pixelRatio);
+  renderer.setShadows(p.shadows, p.shadowMapSize);
+  sun.castShadow = p.shadows;
+  if (p.shadows && sun.shadow.mapSize.x !== p.shadowMapSize) {
+    sun.shadow.mapSize.set(p.shadowMapSize, p.shadowMapSize);
+    sun.shadow.map?.dispose();
+    (sun.shadow as { map: unknown }).map = null;
+  }
+  camera.far = p.drawDistance;
+  camera.updateProjectionMatrix();
+  if (game) {
+    game.maxDecals = p.maxDecals;
+    game.zombies.lowQuality = q === 'niedrig';
+  }
 }
-function resume() {
+applyQuality(quality);
+
+function applySettings(s: Settings) {
+  settings = s;
+  input.bindings = s.bindings;
+  input.sensMouse = s.sensMouse;
+  input.sensPad = s.sensPad;
+  input.invertY = s.invertY;
+  audio.setVolumes(s.sfxVol, s.musicVol);
+  fpsEl.hidden = !s.showFps;
+  if (game) game.aimAssist = s.aimAssist;
+  if (s.quality !== 'auto') applyQuality(s.quality);
+  else auto = new AutoQuality(quality);
+  void saveSettings(s);
+}
+applySettings(settings);
+
+// Ton darf erst nach einer Nutzer-Aktion starten
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+
+// --- Spielstart --------------------------------------------------------------
+async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localIndex: number): Promise<Game> {
+  menu.show('Siedlung Glutfeld', { text: 'Karte wird geladen …' });
+  const physics = await initPhysics();
+  const level = await buildLevel(buildGrayboxMap(), physics);
+  scene.add(level.scene);
+  const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
+  g.aimAssist = settings.aimAssist;
+  g.zombies.lowQuality = quality === 'niedrig';
+  g.onEvent((e) => {
+    audio.onGameEvent(e, g.localIndex);
+    if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
+    if (e.kind === 'runde') hud.toast(`Runde ${e.round}`, 2.5);
+    if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
+  });
+  game = g;
+  return g;
+}
+
+function lockPointer() {
+  try { void canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* nicht überall erlaubt */ }
+}
+
+function enterPlay() {
+  menu.hide();
+  hud.visible = true;
   paused = false;
-  hintEl.hidden = true;
+  if (game) game.localInputBlocked = false;
   input.releaseAll();
+  lockPointer();
+  audio.unlock();
 }
-pause('Klicken zum Spielen  ·  Controller: Start drücken');
 
-canvas.addEventListener('click', () => {
-  canvas.requestPointerLock?.()?.catch?.(() => {}); // klappt nicht überall – Spiel läuft trotzdem
-  if (paused) resume();
-});
-input.onFocusLost(() => pause('Pausiert – klicken zum Weiterspielen  ·  Controller: Start'));
+canvas.addEventListener('click', () => { if (game && !menu.isOpen) lockPointer(); });
+
+async function startSolo() {
+  net?.close();
+  mode = 'solo';
+  await newGame('solo', 1, 0);
+  enterPlay();
+}
+
+// --- Menüs ---------------------------------------------------------------------
+const reloadToMenu = () => { location.href = location.pathname + (backend === 'lokal' ? '?netz=lokal' : ''); };
+
+function showMain() {
+  mode = 'menu';
+  hud.visible = false;
+  menu.show('Siedlung Glutfeld', {
+    subtitle: 'Zombie-Modus',
+    buttons: [
+      { label: 'Alleine spielen', id: 'm-solo', onClick: () => void startSolo() },
+      { label: 'Koop hosten', id: 'm-host', onClick: () => void hostFlow() },
+      { label: 'Koop beitreten', id: 'm-join', onClick: () => joinScreen() },
+      { label: 'Einstellungen', id: 'm-einst', onClick: () => openSettings(showMain) },
+    ],
+  });
+}
+
+function openSettings(back: () => void) {
+  showSettings(menu, settings, applySettings, back, () => input.gamepad);
+}
+
+async function hostFlow() {
+  net?.close();
+  net = new NetSession(backend);
+  menu.show('Koop hosten', { text: 'Raum wird geöffnet …', buttons: [{ label: 'Abbrechen', onClick: reloadToMenu }], back: reloadToMenu });
+  try {
+    const code = await net.host();
+    const codeEl = document.createElement('div');
+    codeEl.className = 'raumcode';
+    codeEl.id = 'raumcode';
+    codeEl.textContent = code;
+    menu.show('Koop hosten', {
+      text: 'Gib deinem Mitspieler diesen Code. Das Spiel startet, sobald er beigetreten ist.',
+      custom: codeEl,
+      buttons: [{ label: 'Abbrechen', onClick: reloadToMenu }],
+      back: reloadToMenu,
+    });
+    net.onPeerJoined(() => void startHost());
+  } catch {
+    menu.show('Raum konnte nicht geöffnet werden', {
+      text: 'Der Vermittlungsdienst ist gerade nicht erreichbar. Prüfe die Internetverbindung.',
+      buttons: [
+        { label: 'Erneut versuchen', id: 'fehler-erneut', onClick: () => void hostFlow() },
+        { label: 'Alleine spielen', id: 'fehler-solo', onClick: () => void startSolo() },
+      ],
+      back: showMain,
+    });
+  }
+}
+
+async function startHost() {
+  if (!net || mode === 'host') return;
+  mode = 'host';
+  const g = await newGame('host', 2, 0);
+  remote = new RemoteInput();
+  g.setRemoteInput(1, remote);
+  attachHost(g, net, remote, () => hud.toast('Dein Mitspieler hat das Spiel verlassen. Du spielst alleine weiter.', 5));
+  enterPlay();
+  hud.toast('Mitspieler ist da – viel Glück!', 3);
+}
+
+function joinScreen(prefill = '') {
+  const ci = codeInput(ROOM_ALPHABET, () => void joinFlow(ci.value()));
+  menu.show('Koop beitreten', {
+    text: 'Raumcode eingeben (5 Zeichen). Mit Controller: ▲▼ ändert das Zeichen.',
+    custom: ci.el,
+    buttons: [
+      { label: 'Beitreten', id: 'j-beitreten', onClick: () => void joinFlow(ci.value()) },
+      { label: 'Zurück', onClick: showMain },
+    ],
+    back: showMain,
+  });
+  menu.padHandler = ci.padHandler;
+  if (prefill) [...prefill].forEach((c, i) => ci.el.children[i]?.dispatchEvent(new KeyboardEvent('keydown', { key: c })));
+}
+
+async function joinFlow(code: string) {
+  if (code.length !== 5) { menu.show('Koop beitreten', { text: 'Der Code hat 5 Zeichen.', buttons: [{ label: 'Zurück', onClick: () => joinScreen() }] }); return; }
+  net?.close();
+  net = new NetSession(backend);
+  menu.show('Koop beitreten', { text: `Verbinde mit Raum ${code} …` });
+  try {
+    await net.join(code);
+  } catch {
+    menu.show('Verbindung fehlgeschlagen', {
+      text: 'Der Raum wurde nicht gefunden oder das Netz lässt keine Direktverbindung zu (häufig bei Mobilfunk-Internet).',
+      buttons: [
+        { label: 'Erneut versuchen', id: 'fehler-erneut', onClick: () => void joinFlow(code) },
+        { label: 'Alleine spielen', id: 'fehler-solo', onClick: () => void startSolo() },
+      ],
+      back: () => joinScreen(),
+    });
+    return;
+  }
+  mode = 'gast';
+  const g = await newGame('gast', 2, 1);
+  guestHook = attachGuest(g, net, input, () => {
+    hud.visible = false;
+    menu.show('Host hat das Spiel verlassen', { text: 'Zurück zum Hauptmenü …', buttons: [{ label: 'Hauptmenü', onClick: reloadToMenu }] });
+    setTimeout(reloadToMenu, 3000);
+  });
+  enterPlay();
+}
+
+function openPause(text?: string) {
+  if (!game || menu.isOpen || game.gameOver) return;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock(); // Maus fürs Menü freigeben
+  if (mode === 'solo') paused = true;
+  else game.localInputBlocked = true;
+  menu.show('Pause', {
+    text: text ?? (mode === 'solo' ? undefined : 'Das Spiel läuft weiter.'),
+    buttons: [
+      { label: 'Weiter', id: 'p-weiter', onClick: enterPlay },
+      { label: 'Einstellungen', onClick: () => openSettings(() => openPause(text)) },
+      { label: 'Hauptmenü', onClick: reloadToMenu },
+    ],
+    back: enterPlay,
+  });
+}
+
+function showGameOver() {
+  if (!game) return;
+  hud.visible = false;
+  document.exitPointerLock?.();
+  const r = game.hud().round;
+  menu.show('Spiel vorbei', {
+    text: `Überlebt bis Runde ${r}.`,
+    buttons: [
+      ...(mode === 'solo' ? [{ label: 'Nochmal', onClick: () => { location.href = location.pathname + '?start=solo'; } }] : []),
+      { label: 'Hauptmenü', onClick: reloadToMenu },
+    ],
+  });
+}
+
+input.onFocusLost(() => { if (game && !game.gameOver && !menu.isOpen) openPause(); });
 input.onControllerLost(() => {
-  if (input.device === 'controller' && !paused) pause('Controller getrennt – wieder anschließen und Start drücken, oder klicken');
+  if (game && input.device === 'controller' && !menu.isOpen) openPause('Controller getrennt – wieder anschließen und Start drücken, oder mit der Maus weiterspielen.');
 });
+input.onControllerConnected(() => { if (menu.isOpen && game) hud.toast('Controller verbunden', 2); });
 
-// --- Spielschleife ---------------------------------------------------------
+// --- Spielschleife -------------------------------------------------------------
 let last = performance.now();
 let lastFpsUpdate = 0;
-
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-
   input.update(dt);
-  if (input.pressed('pause')) {
-    if (paused) resume();
-    else pause('Pausiert – klicken zum Weiterspielen  ·  Controller: Start');
+  if (menu.isOpen) menu.updateGamepad(input.gamepad, dt);
+
+  if (game) {
+    guestHook?.onFrame();
+    if (menu.isOpen && input.pressed('pause') && input.device === 'controller' && !game.gameOver) enterPlay();
+    else if (!menu.isOpen && input.pressed('pause')) openPause();
+
+    if (mode === 'solo' && paused) game.updateView(0);
+    else { remote?.update(); game.update(dt); }
+
+    const hs = game.hud();
+    hud.update(hs, dt, game.localIndex);
+    const lp = game.local.player;
+    audio.tick(dt, hs.health, hs.dead, () => {
+      let best: { distance: number; pan: number } | null = null;
+      for (const z of game!.zombies.list) {
+        if (z.state === 'tot') continue;
+        const dx = z.position.x - lp.position.x, dz = z.position.z - lp.position.z;
+        const d = Math.hypot(dx, dz);
+        if (!best || d < best.distance) {
+          const right = { x: Math.cos(lp.yaw), z: -Math.sin(lp.yaw) };
+          best = { distance: d, pan: Math.max(-1, Math.min(1, (dx * right.x + dz * right.z) / (d || 1))) };
+        }
+      }
+      return best;
+    });
   }
 
-  if (!paused) game.update(dt);
-  else game.updateView(0);
-  if (game.gameOver && !paused) pause(`Spiel vorbei – Runde ${game.rounds.round}. Neu laden zum Neustart.`);
-
+  if (settings.quality === 'auto') {
+    const q = auto.update(renderer.fps, dt);
+    if (q !== quality) applyQuality(q);
+  }
   renderer.render(scene, camera);
   if (now - lastFpsUpdate > 250) {
-    fpsEl.textContent = `${Math.round(renderer.fps)} FPS`;
+    fpsEl.textContent = `${Math.round(renderer.fps)} FPS · ${quality}`;
     lastFpsUpdate = now;
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
+if (params.get('start') === 'solo') void startSolo();
+else showMain();
+
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  (window as unknown as { __game: unknown }).__game = { renderer, scene, camera, physics, input, player, level, game };
+  (window as unknown as { __game: unknown }).__game = {
+    renderer, scene, camera, input, menu, hud,
+    get game() { return game; },
+    get player() { return game?.local.player; },
+    get level() { return game?.level; },
+    get net() { return net; },
+    get quality() { return quality; },
+  };
 }

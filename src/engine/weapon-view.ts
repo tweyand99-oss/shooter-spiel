@@ -42,8 +42,13 @@ export class WeaponView {
   setWeapon(id: WeaponId) {
     if (this.gun) this.holder.remove(this.gun);
     const s = SHAPE[id];
-    this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, s.h, s.len), new THREE.MeshLambertMaterial({ color: s.color }));
+    const mat = new THREE.MeshLambertMaterial({ color: s.color, emissive: 0x1a1612 });
+    this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, s.h * 0.7, s.len), mat);
     this.gun.position.z = -s.len / 2;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.05), mat);
+    grip.position.set(0, -0.08, s.len / 2 - 0.06);
+    grip.rotation.x = 0.25;
+    this.gun.add(grip);
     this.holder.add(this.gun);
     this.flash.position.set(0, 0.02, -s.len - 0.03);
     this.flashLight.position.copy(this.flash.position);
@@ -83,9 +88,9 @@ export class WeaponView {
     const reloadDip = Math.sin(Math.PI * reloadProgress) * 0.25;
     // Hüfte rechts unten → Zielen mittig
     this.holder.position.set(
-      0.22 * (1 - this.aim) + Math.sin(this.bob) * 0.012 * bobAmt,
-      -0.2 + 0.08 * this.aim + Math.abs(Math.cos(this.bob)) * 0.01 * bobAmt - reloadDip,
-      -0.35 + this.recoil * 0.05,
+      0.16 * (1 - this.aim) + Math.sin(this.bob) * 0.012 * bobAmt,
+      -0.17 + 0.09 * this.aim + Math.abs(Math.cos(this.bob)) * 0.01 * bobAmt - reloadDip,
+      -0.42 + this.recoil * 0.05,
     );
     this.holder.rotation.x = this.recoil * 0.12 - reloadDip * 0.8;
 

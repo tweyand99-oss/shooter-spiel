@@ -1,0 +1,89 @@
+import type { HudState } from '../engine/game';
+import { keyLabel } from '../engine/game';
+
+/** Anzeige im Spiel: Bildrand bei wenig Leben, Munition, Punkte, Runde, Hinweise. */
+export class Hud {
+  private readonly root: HTMLDivElement;
+  private readonly vignette: HTMLDivElement;
+  private readonly flash: HTMLDivElement;
+  private readonly roundEl: HTMLDivElement;
+  private readonly ammoEl: HTMLDivElement;
+  private readonly pointsEl: HTMLDivElement;
+  private readonly promptEl: HTMLDivElement;
+  private readonly toastEl: HTMLDivElement;
+  private readonly crossEl: HTMLDivElement;
+  private toastLeft = 0;
+  private flashLeft = 0;
+  private lastRound = 0;
+
+  constructor(parent: HTMLElement = document.body) {
+    this.root = el('div', 'hud');
+    this.vignette = el('div', 'hud-vignette');
+    this.flash = el('div', 'hud-flash');
+    this.roundEl = el('div', 'hud-runde');
+    this.ammoEl = el('div', 'hud-munition');
+    this.pointsEl = el('div', 'hud-punkte');
+    this.promptEl = el('div', 'hud-hinweis');
+    this.toastEl = el('div', 'hud-meldung');
+    this.crossEl = el('div', 'hud-fadenkreuz');
+    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl);
+    parent.appendChild(this.root);
+    this.visible = false;
+  }
+
+  set visible(v: boolean) { this.root.hidden = !v; }
+
+  /** Kurze Meldung in der Bildmitte. */
+  toast(text: string, sec = 3) {
+    this.toastEl.textContent = text;
+    this.toastEl.hidden = false;
+    this.toastLeft = sec;
+  }
+
+  hurtFlash() { this.flashLeft = 0.25; }
+
+  update(s: HudState, dt: number, localIndex: number) {
+    // Leben: roter Bildrand, stärker je weniger Leben
+    const danger = s.dead ? 1 : Math.max(0, 1 - s.health / 70);
+    this.vignette.style.opacity = String(danger);
+    this.flashLeft = Math.max(0, this.flashLeft - dt);
+    this.flash.style.opacity = String(this.flashLeft * 2.4);
+
+    if (s.round !== this.lastRound) {
+      this.lastRound = s.round;
+      this.roundEl.classList.remove('neu');
+      void this.roundEl.offsetWidth; // Animation neu starten
+      this.roundEl.classList.add('neu');
+    }
+    this.roundEl.textContent = strichliste(s.round);
+    this.roundEl.title = `Runde ${s.round}`;
+    this.roundEl.classList.toggle('pause', s.roundPause);
+
+    const reloadHint = s.ammo === 0 && s.reserve > 0 && !s.reloading ? ` · ${keyLabel('nachladen', s.device)} Nachladen` : '';
+    this.ammoEl.innerHTML = `<span class="waffe">${s.weapon}</span><span class="zahl">${s.reloading ? 'Nachladen …' : `${s.ammo} <small>/ ${s.reserve}</small>`}</span><span class="tipp">${reloadHint}</span>`;
+    this.ammoEl.classList.toggle('leer', s.ammo === 0);
+
+    this.pointsEl.innerHTML = s.points.map((p, i) => `<div class="${i === localIndex ? 'ich' : 'mit'}"><span>${i === localIndex ? 'Du' : 'Mitspieler'}</span><b>${p}</b></div>`).join('');
+
+    this.promptEl.textContent = s.prompt ?? '';
+    this.promptEl.hidden = !s.prompt;
+    this.crossEl.hidden = s.dead;
+
+    if (this.toastLeft > 0) {
+      this.toastLeft -= dt;
+      if (this.toastLeft <= 0) this.toastEl.hidden = true;
+    }
+  }
+}
+
+function el(tag: string, cls: string): HTMLDivElement {
+  const e = document.createElement(tag) as HTMLDivElement;
+  e.className = cls;
+  return e;
+}
+
+/** Runden als Strichliste bis 5, danach Zahl (Kreide-Stil). */
+function strichliste(n: number): string {
+  if (n <= 5) return '|'.repeat(n);
+  return String(n);
+}

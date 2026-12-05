@@ -6,7 +6,7 @@ const g = (page: Page, fn: (game: Any) => unknown) =>
   page.evaluate(`(${fn.toString()})(window.__game.game)`);
 
 async function start(page: Page) {
-  await page.goto('./');
+  await page.goto('./?start=solo');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await g(page, (game) => { game.roundsEnabled = false; });
   await page.locator('canvas').click();

@@ -94,7 +94,7 @@ export function createBaseScene(): { scene: THREE.Scene; camera: THREE.Perspecti
   ground.name = 'boden';
   scene.add(ground);
 
-  scene.add(new THREE.HemisphereLight(0x8a7fa8, 0x2a2018, 0.9));
+  scene.add(new THREE.HemisphereLight(0x9a8fb8, 0x3a3024, 1.5));
   const sun = new THREE.DirectionalLight(0xffb07a, 1.4);
   sun.position.set(-30, 25, 10);
   sun.castShadow = true;

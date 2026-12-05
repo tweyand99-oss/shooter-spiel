@@ -6,20 +6,17 @@
     <title>Siedlung Glutfeld</title>
     <link rel="icon" href="data:," />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      :root { --glut: #ff6a1f; --kreide: #f1ead8; --nacht: rgba(12, 9, 18, .82); }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, 'Segoe UI', sans-serif; color: var(--kreide); }
       #spiel { display: block; width: 100vw; height: 100vh; }
       #fps {
         position: fixed; top: 6px; right: 8px; z-index: 10;
-        font: 600 13px/1 system-ui, sans-serif; color: #b8ff9a;
-        background: rgba(0,0,0,.45); padding: 4px 6px; border-radius: 4px;
-        pointer-events: none;
+        font: 600 12px/1 system-ui, sans-serif; color: #b8ff9a;
+        background: rgba(0,0,0,.45); padding: 4px 6px; border-radius: 4px; pointer-events: none;
       }
-      #hinweis {
-        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
-        font: 600 18px/1.4 system-ui, sans-serif; color: #fff; text-align: center;
-        background: rgba(10,8,16,.7); padding: 14px 20px; border-radius: 8px;
-        pointer-events: none; max-width: 80vw;
-      }
+      [hidden] { display: none !important; }
+
+      /* Treffermarker */
       #treffermarker {
         position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%) rotate(45deg);
         z-index: 15; pointer-events: none;
@@ -30,12 +27,67 @@
           linear-gradient(#fff, #fff) right center / 7px 2px no-repeat;
       }
       #treffermarker.kill { filter: drop-shadow(0 0 2px #f33) sepia(1) saturate(8) hue-rotate(-30deg); }
+
+      /* HUD */
+      .hud { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+      .hud-vignette { position: absolute; inset: 0; opacity: 0; transition: opacity .2s;
+        background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 0, 0, .55) 80%, rgba(90, 0, 0, .9) 100%); }
+      .hud-flash { position: absolute; inset: 0; opacity: 0; background: rgba(160, 0, 0, .35); }
+      .hud-runde { position: absolute; left: 28px; bottom: 24px; font: 700 54px/1 Georgia, serif; color: #b3121a;
+        text-shadow: 0 0 6px rgba(0,0,0,.8), 2px 2px 0 #3a0406; letter-spacing: 4px; }
+      .hud-runde.pause { opacity: .55; }
+      .hud-runde.neu { animation: runde 2.4s ease-out; }
+      @keyframes runde { 0% { color: #fff; transform: scale(1.4); transform-origin: left bottom; } 100% { color: #b3121a; transform: scale(1); } }
+      .hud-munition { position: absolute; right: 28px; bottom: 24px; text-align: right; text-shadow: 0 1px 3px #000; }
+      .hud-munition .waffe { display: block; font-size: 15px; opacity: .85; }
+      .hud-munition .zahl { font: 700 34px/1.1 system-ui, sans-serif; }
+      .hud-munition .zahl small { font-size: 18px; opacity: .7; }
+      .hud-munition .tipp { display: block; font-size: 14px; color: var(--glut); }
+      .hud-munition.leer .zahl { color: #ff4a3a; }
+      .hud-punkte { position: absolute; right: 28px; bottom: 120px; text-align: right; font-size: 18px; text-shadow: 0 1px 3px #000; }
+      .hud-punkte div { margin-top: 4px; }
+      .hud-punkte span { opacity: .75; margin-right: 10px; font-size: 14px; }
+      .hud-punkte .ich b { color: #ffe08a; }
+      .hud-punkte .mit b { color: #9cc7ff; }
+      .hud-hinweis { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 18px; padding: 6px 12px;
+        background: rgba(0,0,0,.45); border-radius: 6px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+      .hud-meldung { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font: 700 26px/1.3 Georgia, serif;
+        text-align: center; text-shadow: 0 2px 6px #000; max-width: 80vw; }
+      .hud-fadenkreuz { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%;
+        background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+
+      /* Menüs */
+      #menue { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(ellipse at 50% 70%, rgba(255, 90, 20, .18), transparent 60%), rgba(6, 4, 10, .72); }
+      .menue-panel { min-width: 340px; max-width: min(720px, 92vw); max-height: 88vh; overflow: auto; padding: 28px 34px; border-radius: 10px;
+        background: var(--nacht); border: 1px solid rgba(255, 106, 31, .35); box-shadow: 0 10px 40px rgba(0,0,0,.6); text-align: center; }
+      .menue-panel h1 { margin: 0 0 4px; font: 700 34px/1.15 Georgia, serif; color: var(--glut); letter-spacing: 1px; }
+      .menue-panel h2 { font: 700 18px Georgia, serif; color: var(--glut); margin: 18px 0 8px; text-align: left; }
+      .untertitel { opacity: .7; margin-bottom: 18px; }
+      .menue-text { opacity: .9; line-height: 1.45; margin: 12px 0 18px; }
+      .menue-knopf { display: block; width: 100%; margin: 8px 0; padding: 12px 16px; font: 600 17px system-ui, sans-serif; color: var(--kreide);
+        background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 6px; cursor: pointer; }
+      .menue-knopf.klein { display: inline-block; width: auto; font-size: 14px; padding: 8px 12px; margin: 10px 6px 0 0; }
+      .menue-knopf:hover, .menue-knopf:focus-visible, .menue-knopf:focus, .belegen:focus, .code-feld:focus,
+      select:focus, input:focus { outline: 2px solid var(--glut); background: rgba(255, 106, 31, .18); }
+      .raumcode { font: 700 48px/1 ui-monospace, Consolas, monospace; letter-spacing: 10px; color: #ffe08a; margin: 14px 0 20px; user-select: all; }
+      .code-eingabe { display: flex; gap: 8px; justify-content: center; margin: 10px 0 16px; }
+      .code-feld { width: 48px; height: 58px; font: 700 30px ui-monospace, Consolas, monospace; color: #ffe08a;
+        background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.2); border-radius: 6px; cursor: text; }
+      .einstellungen { text-align: left; }
+      .einstellungen .zeile { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+      .einstellungen select, .einstellungen input[type=range] { min-width: 170px; }
+      .einstellungen select { background: #1b1622; color: var(--kreide); border: 1px solid rgba(255,255,255,.2); padding: 4px 6px; border-radius: 4px; }
+      .regler { display: inline-flex; align-items: center; gap: 8px; }
+      .regler output { min-width: 48px; text-align: right; opacity: .8; font-size: 13px; }
+      .belegung { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; align-items: center; font-size: 14px; }
+      .belegen { min-width: 110px; padding: 5px 8px; font: 600 13px system-ui; color: var(--kreide); background: rgba(255,255,255,.06);
+        border: 1px solid rgba(255,255,255,.15); border-radius: 4px; cursor: pointer; }
     </style>
   </head>
   <body>
     <canvas id="spiel"></canvas>
     <div id="fps">– FPS</div>
-    <div id="hinweis" hidden></div>
     <div id="treffermarker" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

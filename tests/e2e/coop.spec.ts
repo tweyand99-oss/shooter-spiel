@@ -1,0 +1,89 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+async function typeCode(page: Page, code: string) {
+  await page.locator('.code-feld').first().click();
+  // Klick blättert ein Zeichen weiter → Feld leeren und neu tippen
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(code);
+}
+
+async function connect(context: BrowserContext) {
+  const host = await context.newPage();
+  await host.goto('./?netz=lokal');
+  await host.getByRole('button', { name: 'Koop hosten' }).click();
+  const code = (await host.locator('#raumcode').textContent())!.trim();
+  expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
+
+  const guest = await context.newPage();
+  await guest.goto('./?netz=lokal');
+  await guest.getByRole('button', { name: 'Koop beitreten' }).click();
+  await typeCode(guest, code);
+  await guest.locator('#j-beitreten').click();
+
+  await host.waitForFunction(() => (window as Any).__game?.game?.slots?.length === 2);
+  await guest.waitForFunction(() => (window as Any).__game?.game?.role === 'gast');
+  return { host, guest };
+}
+
+test('Koop: Gast tritt bei und sieht die Zombies des Hosts', async ({ context }) => {
+  test.setTimeout(45_000);
+  const { host, guest } = await connect(context);
+  // Host spawnt sofort einen Zombie
+  await host.evaluate(() => { const g = (window as Any).__game.game; g.roundsEnabled = false; g.zombies.debugSpawn(-12, 0, 150, 'gehen'); });
+  await guest.waitForFunction(() => (window as Any).__game.game.zombies.list.length === 1, undefined, { timeout: 5000 });
+  // Gast bewegt sich → Host kennt die Position
+  await guest.locator('canvas').click();
+  await guest.keyboard.down('KeyW');
+  await guest.waitForTimeout(800);
+  await guest.keyboard.up('KeyW');
+  await guest.waitForTimeout(300);
+  const gp = await guest.evaluate(() => { const p = (window as Any).__game.game.local.player.position; return [p.x, p.z]; });
+  const hp = await host.evaluate(() => { const p = (window as Any).__game.game.slots[1].player.position; return [p.x, p.z]; });
+  expect(Math.hypot(gp[0] - hp[0], gp[1] - hp[1])).toBeLessThan(0.5);
+  // Punkte beider Spieler beim Gast sichtbar
+  const pts = await guest.evaluate(() => (window as Any).__game.game.hud().points);
+  expect(pts).toEqual([500, 500]);
+});
+
+test('Prüfschwerpunkt 2: Gast schließt den Tab → Host spielt alleine weiter', async ({ context }) => {
+  test.setTimeout(45_000);
+  const { host, guest } = await connect(context);
+  await host.evaluate(() => { (window as Any).__game.game.rounds.startAt(5); });
+  const before = await host.evaluate(() => (window as Any).__game.game.rounds.remaining);
+  expect(before).toBe(24); // 2 Spieler, Runde 5
+  await guest.close();
+  await host.waitForFunction(() => (window as Any).__game.game.slots[1].connected === false, undefined, { timeout: 10_000 });
+  const r = await host.evaluate(() => ({
+    players: (window as Any).__game.game.rounds.playerCount,
+    remaining: (window as Any).__game.game.rounds.remaining,
+    avatar: !!(window as Any).__game.scene.getObjectByName('mitspieler'),
+  }));
+  expect(r.players).toBe(1);
+  expect(r.remaining).toBe(16);
+  expect(r.avatar).toBe(false);
+  await expect(host.getByText('Du spielst alleine weiter')).toBeVisible();
+});
+
+test('Host verlässt das Spiel → Gast bekommt eine Meldung', async ({ context }) => {
+  test.setTimeout(45_000);
+  const { host, guest } = await connect(context);
+  await host.close();
+  await expect(guest.getByText('Host hat das Spiel verlassen')).toBeVisible({ timeout: 10_000 });
+});
+
+test('Prüfschwerpunkt 1: Beitritt ohne Host scheitert nach höchstens 15 s mit klarer Meldung', async ({ page }) => {
+  test.setTimeout(40_000);
+  await page.goto('./'); // echtes Internet-Backend (PeerJS)
+  await page.getByRole('button', { name: 'Koop beitreten' }).click();
+  await typeCode(page, 'XXXXX');
+  const t0 = Date.now();
+  await page.locator('#j-beitreten').click();
+  await expect(page.getByRole('heading', { name: 'Verbindung fehlgeschlagen' })).toBeVisible({ timeout: 16_000 });
+  expect(Date.now() - t0).toBeLessThan(16_000);
+  await expect(page.locator('#fehler-erneut')).toBeVisible();
+  await page.locator('#fehler-solo').click();
+  await page.waitForFunction(() => (window as Any).__game?.game?.role === 'solo');
+});
