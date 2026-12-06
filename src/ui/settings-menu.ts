@@ -6,7 +6,7 @@ import type { Menu } from './menu';
 const ACTION_NAMES: Record<Action, string> = {
   vor: 'Vorwärts', zurueck: 'Rückwärts', links: 'Links', rechts: 'Rechts', springen: 'Springen', ducken: 'Ducken / Rutschen',
   sprinten: 'Sprinten', schiessen: 'Schießen', zielen: 'Zielen', nachladen: 'Nachladen', benutzen: 'Benutzen / Kaufen',
-  waffeWechseln: 'Waffe wechseln', nahkampf: 'Nahkampf', pause: 'Pause',
+  waffeWechseln: 'Waffe wechseln', nahkampf: 'Nahkampf', pause: 'Pause', ansicht: 'Ansicht wechseln',
 };
 const QUALITY_NAMES: Record<Settings['quality'], string> = { auto: 'Auto', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch' };
 
@@ -41,6 +41,18 @@ export function showSettings(menu: Menu, current: Settings, onChange: (s: Settin
   q.value = s.quality;
   q.addEventListener('change', () => { s.quality = q.value as Settings['quality']; commit(); });
   row('Grafik', q);
+
+  // Ansicht
+  const v = document.createElement('select');
+  v.id = 'einst-ansicht';
+  for (const [k, t] of [['ego', 'Ego'], ['schulter', 'Schulter']] as const) {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = t;
+    v.appendChild(o);
+  }
+  v.value = s.ansicht;
+  v.addEventListener('change', () => { s.ansicht = v.value as Settings['ansicht']; commit(); });
+  row('Ansicht', v);
 
   const slider = (label: string, id: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void, fmt: (v: number) => string) => {
     const wrap = document.createElement('span');

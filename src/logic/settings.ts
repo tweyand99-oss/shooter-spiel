@@ -14,6 +14,8 @@ export interface Settings {
   showFps: boolean;
   /** Gewählte Spielfigur (siehe FIGURES). */
   figur: string;
+  /** Ego-Sicht oder Schulterkamera. */
+  ansicht: 'ego' | 'schulter';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bindings: DEFAULT_BINDINGS,
   showFps: true,
   figur: 'standard',
+  ansicht: 'ego',
 };
 
 const KEY = 'einstellungen';
@@ -99,6 +102,7 @@ function sanitize(raw: unknown): Settings {
     invertY: isBool(r.invertY) ? r.invertY : d.invertY,
     bindings,
     showFps: isBool(r.showFps) ? r.showFps : d.showFps,
+    ansicht: r.ansicht === 'schulter' ? 'schulter' : 'ego',
     figur: (FIGURE_IDS as readonly string[]).includes(r.figur as string) ? (r.figur as string) : d.figur,
   };
 }
