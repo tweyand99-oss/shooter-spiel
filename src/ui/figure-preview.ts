@@ -10,6 +10,8 @@ export class FigurePreview {
   private current: THREE.Object3D | null = null;
   private raf = 0;
   private wanted = '';
+  private mixer: THREE.AnimationMixer | null = null;
+  private readonly clock = new THREE.Clock();
 
   constructor() {
     this.el = document.createElement('div');
@@ -28,6 +30,7 @@ export class FigurePreview {
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
       if (this.current) this.current.rotation.y += 0.01;
+      this.mixer?.update(Math.min(this.clock.getDelta(), 0.1));
       this.renderer.render(this.scene, this.camera);
     };
     loop();
@@ -40,6 +43,9 @@ export class FigurePreview {
     if (this.wanted !== id) return; // inzwischen eine andere gewählt
     if (this.current) this.scene.remove(this.current);
     this.current = fig ?? standardFigure();
+    const idle = (fig?.userData.clips as THREE.AnimationClip[] | undefined)?.find((c) => c.name === 'Idle_Loop');
+    this.mixer = idle ? new THREE.AnimationMixer(this.current) : null;
+    this.mixer?.clipAction(idle!).play();
     this.current.rotation.y = Math.PI; // mit der Vorderseite zur Kamera beginnen
     this.scene.add(this.current);
     this.el.dataset.geladen = id;

@@ -70,11 +70,17 @@ test('Prüfschwerpunkt 2: Schulter-Schuss trifft dort, wo das Fadenkreuz ist (Ko
   });
   await page.waitForTimeout(300);
   await page.evaluate(() => { const g = (window as Any).__game.game; g.updateView(1 / 60); });
-  await page.mouse.down();
-  await page.waitForTimeout(80);
-  await page.mouse.up();
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as Any).__hits)).toContain(true);
+  // bis zu 3 Schüsse (unter Last ist ein frischer Zombie erst nach einem Bild treffbar); jeder Treffer muss am Kopf sitzen
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.down();
+    await page.waitForTimeout(80);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    if ((await page.evaluate(() => (window as Any).__hits.length)) > 0) break;
+  }
+  const hits = await page.evaluate(() => (window as Any).__hits);
+  expect(hits.length).toBeGreaterThan(0);
+  expect(hits.every((k: boolean) => k)).toBe(true);
 });
 
 for (const id of ['standard', 'kavrina', 'nyxpaw']) {

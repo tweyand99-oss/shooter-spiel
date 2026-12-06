@@ -16,6 +16,7 @@ import { WeaponEffects } from './weapon-effects';
 import { figureInfo, loadFigure } from './figures';
 import { standardFigure } from '../ui/figure-preview';
 import { shoulderOffset, clampCameraDistance } from '../logic/third-person';
+import { FigureAnimator, MotionTracker } from './figure-animator';
 import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
@@ -136,6 +137,9 @@ export class Game {
   /** Schulteransicht: Punkt unter dem Fadenkreuz (Ziel für Schüsse vom Auge aus). */
   private aimPoint: THREE.Vector3 | null = null;
   private readonly camRay = new THREE.Raycaster();
+  /** Zeitpunkt des letzten Schusses je Spieler (Ansichts-Uhr, für die Schuss-Animation). */
+  private readonly lastShot = new Map<number, number>();
+  private viewClock = 0;
   private readonly interp = new SnapshotInterpolator(0.1);
   private lastSnap: Extract<NetMsg, { t: 'snap' }> | null = null;
   private localSwitchGraceUntil = 0;
@@ -265,6 +269,7 @@ export class Game {
   onEvent(cb: (e: GameEvent) => void) { this.eventCbs.push(cb); }
   private emit(e: GameEvent) {
     if (e.kind === 'effekt') { this.effects.show(e); this.lastEffect = e.type; this.effectCount++; }
+    if (e.kind === 'schuss') this.lastShot.set(e.player, this.viewClock);
     this.eventCbs.forEach((cb) => cb(e));
   }
 
@@ -292,8 +297,46 @@ export class Game {
     const info = figureInfo(id);
     const fig = info.stehend ? await loadFigure(id) : null;
     if (avatar.userData.figur !== id) return; // inzwischen wieder geändert
-    for (const c of [...avatar.children]) c.removeFromParent();
-    avatar.add(fig ?? standardFigure());
+    this.mountFigure(avatar, fig);
+  }
+
+  /** Figur in die Hülle setzen; geriggte Figuren bekommen einen Animator. */
+  private mountFigure(av: THREE.Group, fig: THREE.Object3D | null) {
+    for (const c of [...av.children]) c.removeFromParent();
+    av.add(fig ?? standardFigure());
+    const clips = fig?.userData.clips as THREE.AnimationClip[] | undefined;
+    av.userData.anim = clips?.length ? new FigureAnimator(fig!, clips) : undefined;
+    av.userData.motion = new MotionTracker();
+    av.userData.weaponId = undefined;
+  }
+
+  /** Animator einer Figur weiterrechnen (inkl. Waffe in der Hand). */
+  private animateAvatar(av: THREE.Group, slot: Slot | undefined, dt: number, local: boolean) {
+    const anim = av.userData.anim as FigureAnimator | undefined;
+    const p = slot?.player;
+    if (!p) return;
+    const motion = av.userData.motion as MotionTracker | undefined;
+    motion?.update(p.position, dt);
+    av.scale.y = !anim && p.crouched ? 0.62 : 1;
+    if (!anim) return;
+    const w = slot.weapons[slot.held];
+    if (w && av.userData.weaponId !== w.id) {
+      av.userData.weaponId = w.id;
+      anim.setWeapon(buildWeaponModel(w.id));
+    }
+    const inp = local ? this.inputOf(slot) : null;
+    anim.update(dt, {
+      speed: motion?.speed ?? 0,
+      crouched: p.crouched,
+      grounded: local ? p.grounded : Math.abs(motion?.vy ?? 0) < 1,
+      vy: motion?.vy ?? 0,
+      sprint: inp ? inp.isDown('sprinten') : (motion?.speed ?? 0) > 5,
+      aiming: inp ? inp.isDown('zielen') : false,
+      reloading: !!w?.reloading,
+      shotAgo: this.viewClock - (this.lastShot.get(slot.index) ?? -99),
+      dead: p.dead,
+      armed: !!w,
+    }, p.pitch);
   }
 
   /** Eigene Figur setzen (für die Schulteransicht; auch hockende Figuren, starr). */
@@ -303,8 +346,7 @@ export class Game {
     av.userData.figur = id;
     const fig = await loadFigure(id);
     if (av.userData.figur !== id) return;
-    for (const c of [...av.children]) c.removeFromParent();
-    av.add(fig ?? standardFigure());
+    this.mountFigure(av, fig);
   }
 
   toggleView() { this.viewMode = this.viewMode === 'ego' ? 'schulter' : 'ego'; }
@@ -387,17 +429,18 @@ export class Game {
     else { this.camera.position.copy(eye); this.aimPoint = null; }
     this.view.setFirstPersonVisible(!shoulder);
     const la = this.localAvatar;
-    la.visible = shoulder && !s.player.dead;
+    la.visible = shoulder && (!s.player.dead || !!la.userData.anim);
     la.position.set(s.player.position.x, s.player.position.y, s.player.position.z);
     la.rotation.y = s.player.yaw;
-    la.scale.y = s.player.crouched ? 0.62 : 1;
+    this.viewClock += dt;
+    if (shoulder) this.animateAvatar(la, s, dt, true);
     for (const [i, av] of this.avatars) {
       const p = this.slots[i]?.player;
       if (!p) continue;
       av.position.set(p.position.x, p.position.y, p.position.z);
       av.rotation.y = p.yaw;
-      av.scale.y = p.crouched ? 0.62 : 1;
-      av.visible = !p.dead;
+      av.visible = !p.dead || !!av.userData.anim; // geriggte Figuren zeigen die Sterbe-Animation
+      this.animateAvatar(av, this.slots[i], dt, false);
     }
     const aiming = this.inputOf(s).isDown('zielen') && !s.player.dead;
     const targetFov = aiming ? 58 : 75;

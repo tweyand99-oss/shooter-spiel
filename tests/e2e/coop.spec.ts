@@ -199,3 +199,17 @@ test('Koop: Host sieht den Gast als dessen gewählte Figur', async ({ context })
     return !!g.scene.getObjectByName('mitspieler')?.getObjectByName('figur_ofelia');
   }, undefined, { timeout: 60_000 });
 });
+
+test('Koop: Mitspieler mit Ofelia ist animiert (Gehen/Joggen beim Laufen)', async ({ context }) => {
+  test.setTimeout(120_000);
+  const { host, guest } = await connect(context);
+  await guest.evaluate(() => (window as Any).__game.setFigure('ofelia'));
+  await host.waitForFunction(() => !!(window as Any).__game.scene.getObjectByName('mitspieler')?.userData.anim, undefined, { timeout: 60_000 });
+  await guest.locator('canvas').click();
+  await guest.keyboard.down('KeyW');
+  await host.waitForFunction(() => {
+    const b = (window as Any).__game.scene.getObjectByName('mitspieler').userData.anim.current.base;
+    return b === 'Walk_Loop' || b === 'Jog_Fwd_Loop';
+  }, undefined, { timeout: 10_000 });
+  await guest.keyboard.up('KeyW');
+});
