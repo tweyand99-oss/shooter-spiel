@@ -5,7 +5,7 @@ Sprache im Projekt: **Deutsch** (Texte im Spiel, Kommentare, Commit-Nachrichten)
 
 ## 1. Bevor du anfängst
 
-1. `git pull` – immer zuerst den neuesten Stand holen.
+1. `git checkout main && git pull` – immer zuerst den neuesten Stand holen. Ist noch ein Pull Request der anderen KI offen (`gh pr list`), erst warten, bis er zusammengeführt ist.
 2. **`docs/UEBERGABE.md` lesen.** Dort steht, was zuletzt gemacht wurde, was halb fertig ist und was als Nächstes dran ist.
 3. Diese Datei und das README lesen. Größere Entwürfe und Pläne liegen in `docs/superpowers/specs/` und `docs/superpowers/plans/`.
 
@@ -14,7 +14,7 @@ Sprache im Projekt: **Deutsch** (Texte im Spiel, Kommentare, Commit-Nachrichten)
 - **Immer nur eine KI zur selben Zeit.** Nie gleichzeitig Gemini und Claude an diesem Repo arbeiten lassen.
 - **Kein Umbau der Architektur.** Kein Wechsel auf JavaScript, React, Tailwind, Socket.io oder andere Frameworks. Keine neuen Abhängigkeiten ohne Rückfrage bei Timo.
 - **Keine Server, keine Kosten.** Das Spiel läuft komplett im Browser über GitHub Pages; Koop läuft Peer-to-Peer über PeerJS (WebRTC). Höchstens 2 Spieler.
-- **Kleine Schritte.** Eine Aufgabe → testen → committen → `docs/UEBERGABE.md` aktualisieren → pushen.
+- **Kleine Schritte.** Eine Aufgabe → testen → committen → `docs/UEBERGABE.md` aktualisieren → Pull Request (siehe Abschnitt 5).
 - **Tests müssen grün bleiben.** Vor jedem Commit `npm test` und `npm run build`. Wenn möglich auch `npm run test:e2e`.
 - **Nichts löschen, was du nicht verstehst.** Bei Unklarheit lieber in `docs/UEBERGABE.md` unter „Offene Fragen“ notieren.
 - **Lizenzen:** Nur Modelle, Klänge und Texturen mit CC0, CC BY oder CC BY-NC-SA (nicht ND). Jeden Eintrag in `public/assets/LIZENZEN.md` nachtragen. Nichts aus Call of Duty oder anderen kommerziellen Spielen kopieren.
@@ -46,8 +46,22 @@ npm run test:e2e   # Browser-Tests (braucht Playwright-Browser)
 npm run build      # Prüfen, ob alles baut
 ```
 
-## 5. Zum Schluss jeder Sitzung (Pflicht)
+## 5. Automatischer Ablauf über Pull Requests (Pflicht)
 
-1. `docs/UEBERGABE.md` aktualisieren: Datum, wer (Claude/Gemini), was erledigt, was halb fertig, nächster Schritt.
-2. Commit mit verständlicher deutscher Nachricht, z. B. `Gemini: Outfit-Schalter im Figurenmenü`.
-3. `git push`. Erst dann darf die andere KI weitermachen.
+**Nie direkt auf `main` pushen.** Jede Arbeit läuft so:
+
+1. Neuen Zweig anlegen: `claude/<thema>` bzw. `gemini/<thema>` (z. B. `gemini/outfit-schalter`).
+2. Arbeiten, testen, committen. `docs/UEBERGABE.md` im selben Zweig aktualisieren: Datum, wer, was erledigt, was halb fertig, nächster Schritt.
+3. Zweig pushen und Pull Request nach `main` öffnen (`gh pr create --fill` oder über github.com).
+4. Ab dann läuft alles automatisch (`.github/workflows/gemini-review.yml`):
+   - Tests + Build laufen.
+   - Gemini schreibt ein Code-Review als Kommentar in den Pull Request.
+   - Sind die Tests grün, wird der Pull Request automatisch in `main` zusammengeführt und das Spiel neu veröffentlicht.
+   - Halb fertige Arbeit als **Entwurf** (Draft-PR) öffnen – Entwürfe werden geprüft, aber nicht zusammengeführt.
+
+## 6. Zu Beginn jeder Sitzung: Reviews abarbeiten
+
+Nach `git pull` die Gemini-Reviews der letzten zusammengeführten Pull Requests lesen
+(`gh pr list --state merged --limit 5`, dann `gh pr view <nr> --comments`).
+Steht dort „Bewertung: Probleme gefunden“, die berechtigten Punkte zuerst beheben (eigener Pull Request).
+Unberechtigte Punkte kurz in `docs/UEBERGABE.md` begründen.
