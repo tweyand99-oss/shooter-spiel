@@ -15,6 +15,8 @@ import { HazardView } from './hazard-view';
 import { WeaponEffects } from './weapon-effects';
 import { figureInfo, loadFigure } from './figures';
 import { standardFigure } from '../ui/figure-preview';
+import { shoulderOffset, clampCameraDistance } from '../logic/third-person';
+import { FigureAnimator, MotionTracker } from './figure-animator';
 import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
@@ -128,6 +130,16 @@ export class Game {
   localInputBlocked = false;
   readonly role: 'solo' | 'host' | 'gast';
   private readonly avatars = new Map<number, THREE.Group>();
+  /** Ego-Sicht oder Schulterkamera (nur für die lokale Figur). */
+  viewMode: 'ego' | 'schulter' = 'ego';
+  /** Eigene Figur – nur in der Schulteransicht sichtbar. */
+  readonly localAvatar: THREE.Group;
+  /** Schulteransicht: Punkt unter dem Fadenkreuz (Ziel für Schüsse vom Auge aus). */
+  private aimPoint: THREE.Vector3 | null = null;
+  private readonly camRay = new THREE.Raycaster();
+  /** Zeitpunkt des letzten Schusses je Spieler (Ansichts-Uhr, für die Schuss-Animation). */
+  private readonly lastShot = new Map<number, number>();
+  private viewClock = 0;
   private readonly interp = new SnapshotInterpolator(0.1);
   private lastSnap: Extract<NetMsg, { t: 'snap' }> | null = null;
   private localSwitchGraceUntil = 0;
@@ -242,6 +254,9 @@ export class Game {
     this.placeBox();
 
     this.view = new WeaponView(camera, scene, opts.maxDecals ?? 60);
+    this.localAvatar = makeAvatar(scene);
+    this.localAvatar.name = 'eigene_figur';
+    this.localAvatar.visible = false;
 
     // Spieler anlegen
     for (let i = 0; i < opts.players; i++) this.addSlot(i, i === this.localIndex ? localInput : IDLE_INPUT);
@@ -254,6 +269,7 @@ export class Game {
   onEvent(cb: (e: GameEvent) => void) { this.eventCbs.push(cb); }
   private emit(e: GameEvent) {
     if (e.kind === 'effekt') { this.effects.show(e); this.lastEffect = e.type; this.effectCount++; }
+    if (e.kind === 'schuss') this.lastShot.set(e.player, this.viewClock);
     this.eventCbs.forEach((cb) => cb(e));
   }
 
@@ -281,9 +297,61 @@ export class Game {
     const info = figureInfo(id);
     const fig = info.stehend ? await loadFigure(id) : null;
     if (avatar.userData.figur !== id) return; // inzwischen wieder geändert
-    for (const c of [...avatar.children]) c.removeFromParent();
-    avatar.add(fig ?? standardFigure());
+    this.mountFigure(avatar, fig);
   }
+
+  /** Figur in die Hülle setzen; geriggte Figuren bekommen einen Animator. */
+  private mountFigure(av: THREE.Group, fig: THREE.Object3D | null) {
+    for (const c of [...av.children]) c.removeFromParent();
+    av.add(fig ?? standardFigure());
+    const clips = fig?.userData.clips as THREE.AnimationClip[] | undefined;
+    av.userData.anim = clips?.length ? new FigureAnimator(fig!, clips) : undefined;
+    av.userData.motion = new MotionTracker();
+    av.userData.weaponId = undefined;
+  }
+
+  /** Animator einer Figur weiterrechnen (inkl. Waffe in der Hand). */
+  private animateAvatar(av: THREE.Group, slot: Slot | undefined, dt: number, local: boolean) {
+    const anim = av.userData.anim as FigureAnimator | undefined;
+    const p = slot?.player;
+    if (!p) return;
+    const motion = av.userData.motion as MotionTracker | undefined;
+    motion?.update(p.position, dt);
+    av.scale.y = !anim && p.crouched ? 0.62 : 1;
+    if (!anim) return;
+    const w = slot.weapons[slot.held];
+    if (w && av.userData.weaponId !== w.id) {
+      av.userData.weaponId = w.id;
+      anim.setWeapon(buildWeaponModel(w.id));
+    }
+    const inp = local ? this.inputOf(slot) : null;
+    anim.update(dt, {
+      speed: motion?.speed ?? 0,
+      crouched: p.crouched,
+      grounded: local ? p.grounded : Math.abs(motion?.vy ?? 0) < 1,
+      vy: motion?.vy ?? 0,
+      sprint: inp ? inp.isDown('sprinten') : (motion?.speed ?? 0) > 5,
+      aiming: inp ? inp.isDown('zielen') : false,
+      reloading: !!w?.reloading,
+      shotAgo: this.viewClock - (this.lastShot.get(slot.index) ?? -99),
+      dead: p.dead,
+      armed: !!w,
+    }, p.pitch);
+  }
+
+  /** Eigene Figur setzen (für die Schulteransicht; auch hockende Figuren, starr). */
+  async setLocalFigure(id: string) {
+    const av = this.localAvatar;
+    if (av.userData.figur === id) return;
+    av.userData.figur = id;
+    const fig = await loadFigure(id);
+    if (av.userData.figur !== id) return;
+    this.mountFigure(av, fig);
+  }
+
+  toggleView() { this.viewMode = this.viewMode === 'ego' ? 'schulter' : 'ego'; }
+
+  get firstPersonVisible(): boolean { return this.view.firstPersonVisible; }
 
   /** Mitspieler verlässt das Spiel: Figur weg, Zombie-Zahl auf 1 Spieler. */
   removeSlot(index: number) {
@@ -354,15 +422,25 @@ export class Game {
     if (!s) return;
     const eye = new THREE.Vector3();
     s.player.eye(eye);
-    this.camera.position.copy(eye);
     this.camera.rotation.set(s.player.pitch, s.player.yaw, 0, 'YXZ');
+    const aimingNow = this.inputOf(s).isDown('zielen') && !s.player.dead;
+    const shoulder = this.viewMode === 'schulter';
+    if (shoulder) this.placeShoulderCamera(eye, s, aimingNow);
+    else { this.camera.position.copy(eye); this.aimPoint = null; }
+    this.view.setFirstPersonVisible(!shoulder);
+    const la = this.localAvatar;
+    la.visible = shoulder && (!s.player.dead || !!la.userData.anim);
+    la.position.set(s.player.position.x, s.player.position.y, s.player.position.z);
+    la.rotation.y = s.player.yaw;
+    this.viewClock += dt;
+    if (shoulder) this.animateAvatar(la, s, dt, true);
     for (const [i, av] of this.avatars) {
       const p = this.slots[i]?.player;
       if (!p) continue;
       av.position.set(p.position.x, p.position.y, p.position.z);
       av.rotation.y = p.yaw;
-      av.scale.y = p.crouched ? 0.62 : 1;
-      av.visible = !p.dead;
+      av.visible = !p.dead || !!av.userData.anim; // geriggte Figuren zeigen die Sterbe-Animation
+      this.animateAvatar(av, this.slots[i], dt, false);
     }
     const aiming = this.inputOf(s).isDown('zielen') && !s.player.dead;
     const targetFov = aiming ? 58 : 75;
@@ -373,6 +451,28 @@ export class Game {
     const w = s.weapons[s.held];
     const [mx, my] = this.inputOf(s).move();
     this.view.update(dt, mx !== 0 || my !== 0, aiming, w ? w.reloadProgress(this.now) : 0);
+  }
+
+  /** Kamera hinter die Schulter setzen (an Wänden näher heran) und den Punkt unter dem Fadenkreuz bestimmen. */
+  private placeShoulderCamera(eye: THREE.Vector3, s: Slot, aiming: boolean) {
+    const o = shoulderOffset(s.player.yaw, s.player.pitch, s.player.crouched);
+    const off = new THREE.Vector3(o.x, o.y, o.z);
+    let len = off.length();
+    if (aiming) len *= 0.6;
+    const dir = off.normalize();
+    this.camRay.set(eye, dir);
+    this.camRay.far = len + 0.2;
+    const hit = this.camRay.intersectObjects(this.worldMeshes, false)[0];
+    const dist = clampCameraDistance(len, hit ? hit.distance : null);
+    this.camera.position.copy(eye).addScaledVector(dir, dist);
+    // Fadenkreuz-Strahl aus der Kamera: erster Treffer auf Welt oder Zombie, sonst 100 m
+    const fwd = this.aimDirRaw(s);
+    this.camRay.set(this.camera.position, fwd);
+    this.camRay.far = 100;
+    // nur Treffer vor dem Auge zählen (Dinge zwischen Kamera und Figur würden den Schuss nach hinten lenken)
+    const first = this.camRay.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
+      .find((h) => h.point.clone().sub(eye).dot(fwd) > 0.3);
+    this.aimPoint = first ? first.point.clone() : this.camera.position.clone().addScaledVector(fwd, 100);
   }
 
   hud(): HudState {
@@ -619,6 +719,14 @@ export class Game {
   }
 
   private aimDir(s: Slot): THREE.Vector3 {
+    if (s.index === this.localIndex && this.viewMode === 'schulter' && this.aimPoint) {
+      const d = this.aimPoint.clone().sub(s.player.eye(new THREE.Vector3()) as THREE.Vector3);
+      if (d.lengthSq() > 0.01) return d.normalize();
+    }
+    return this.aimDirRaw(s);
+  }
+
+  private aimDirRaw(s: Slot): THREE.Vector3 {
     const { yaw, pitch } = s.player;
     return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   }
@@ -892,7 +1000,8 @@ export class Game {
       targets.push({ x: h.x - eye.x, y: h.y - 0.35 - eye.y, z: h.z - eye.z }); // Brust
     }
     if (targets.length === 0) return;
-    const out = aimAssistPull(this.aimDir(s), targets, 6, 0.35 * Math.min(1, dt * 10));
+    // Blickrichtung, nicht die Schulter-Schussrichtung (sonst dreht sich die Kamera selbst weg)
+    const out = aimAssistPull(this.aimDirRaw(s), targets, 6, 0.35 * Math.min(1, dt * 10));
     s.player.yaw = Math.atan2(-out.x, -out.z);
     s.player.pitch = Math.asin(Math.max(-1, Math.min(1, out.y)));
   }

@@ -163,3 +163,12 @@ test('Spieltest: ohne Maus-Fixierung dreht die Maus trotzdem, wenn lookWithoutLo
   input.update(1 / 60);
   expect(input.look()[0]).toBeGreaterThan(0);
 });
+
+test('Aktion „ansicht“: T und Back/Select, keine Doppelbelegung', () => {
+  expect(DEFAULT_BINDINGS.keyboard.ansicht).toBe('KeyT');
+  expect(DEFAULT_BINDINGS.gamepad.ansicht).toBe(8);
+  const kb = Object.values(DEFAULT_BINDINGS.keyboard);
+  const gp = Object.values(DEFAULT_BINDINGS.gamepad);
+  expect(new Set(kb).size).toBe(kb.length);
+  expect(new Set(gp).size).toBe(gp.length);
+});

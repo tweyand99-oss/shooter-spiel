@@ -55,3 +55,18 @@ test('Figur: gespeicherte Wahl bleibt, unbekannte wird „standard“', async ()
   const st3 = memoryStore({ einstellungen: JSON.stringify({ quality: 'mittel' }) });
   expect((await loadSettings(st3)).figur).toBe('standard');
 });
+
+test('Ansicht: Standard ego, gespeicherte Wahl bleibt, Unsinn → ego', async () => {
+  expect(DEFAULT_SETTINGS.ansicht).toBe('ego');
+  expect((await loadSettings(memoryStore({ einstellungen: JSON.stringify({ figur: 'ofelia' }) }))).ansicht).toBe('ego');
+  expect((await loadSettings(memoryStore({ einstellungen: JSON.stringify({ ansicht: 'xyz' }) }))).ansicht).toBe('ego');
+  const st = memoryStore();
+  await saveSettings({ ...DEFAULT_SETTINGS, ansicht: 'schulter' }, st);
+  expect((await loadSettings(st)).ansicht).toBe('schulter');
+});
+
+test('Ansicht: alte Belegung ohne „ansicht“ bekommt T / Knopf 8', async () => {
+  const s = await loadSettings(memoryStore({ einstellungen: JSON.stringify({ bindings: { keyboard: { vor: 'ArrowUp' }, gamepad: { springen: 1 } } }) }));
+  expect(s.bindings.keyboard.ansicht).toBe('KeyT');
+  expect(s.bindings.gamepad.ansicht).toBe(8);
+});

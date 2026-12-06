@@ -1,0 +1,41 @@
+<!doctype html>
+<html><body style="margin:0;background:#888">
+<canvas id="c" width="1600" height="900"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+// Aufruf: rig-pruefen.html?f=<glb-url>&p=Clip:Anteil:Ansicht,…  (Ansicht v=vorn, s=seite, h=hinten, n=nah)
+const q = new URLSearchParams(location.search);
+const panels = (q.get('p') ?? 'Idle_Loop:0:v').split(',').map((x) => { const [c, t, a] = x.split(':'); return { c, t: +t, a }; });
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setScissorTest(true);
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(q.get('f'));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8a8a8a);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 2, 3); scene.add(sun);
+scene.add(g.scene);
+g.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+const box = new THREE.Box3().setFromObject(g.scene);
+const h = box.max.y - box.min.y, cy = (box.max.y + box.min.y) / 2;
+const mixer = new THREE.AnimationMixer(g.scene);
+const cols = Math.min(panels.length, 5), rows = Math.ceil(panels.length / cols);
+const W = 1600 / cols, H = 900 / rows;
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.01, 50);
+for (const [i, p] of panels.entries()) {
+  mixer.stopAllAction();
+  const clip = g.animations.find((a) => a.name === p.c);
+  if (clip) { const act = mixer.clipAction(clip); act.play(); mixer.setTime(clip.duration * p.t); } else mixer.setTime(0);
+  g.scene.updateMatrixWorld(true);
+  const d = p.a === "n" ? h * 0.9 : h * 2.6;
+  const ty = p.a === 'n' ? box.max.y - h * 0.3 : cy;
+  const dir = { v: [0, 0, 1], s: [1, 0, 0], h: [0, 0, -1], n: [0.3, 0, 1], d: [0.7, 0.2, 0.7] }[p.a] ?? [0, 0, 1];
+  cam.position.set(dir[0] * d, ty + dir[1] * d, dir[2] * d);
+  cam.lookAt(0, ty, 0);
+  const x = (i % cols) * W, y = 900 - (Math.floor(i / cols) + 1) * H;
+  r.setViewport(x, y, W, H); r.setScissor(x, y, W, H);
+  r.render(scene, cam);
+}
+document.title = 'fertig ' + g.animations.map((a) => a.name).join(',');
+</script></body></html>

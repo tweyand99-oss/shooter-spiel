@@ -106,6 +106,10 @@ export class WeaponView {
     this.hitMarkerEl = typeof document !== 'undefined' ? document.getElementById('treffermarker') : null;
   }
 
+  /** Ego-Waffe (inkl. Mündungsfeuer) ein-/ausblenden – aus in der Schulteransicht. */
+  setFirstPersonVisible(on: boolean) { this.holder.visible = on; }
+  get firstPersonVisible(): boolean { return this.holder.visible; }
+
   setWeapon(id: WeaponId) {
     if (this.gun) this.holder.remove(this.gun);
     const s = WEAPON_SHAPES[id];
