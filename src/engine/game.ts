@@ -469,8 +469,9 @@ export class Game {
     const fwd = this.aimDirRaw(s);
     this.camRay.set(this.camera.position, fwd);
     this.camRay.far = 100;
+    // nur Treffer vor dem Auge zählen (Dinge zwischen Kamera und Figur würden den Schuss nach hinten lenken)
     const first = this.camRay.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
-      .find((h) => h.point.distanceTo(this.camera.position) > 0.05);
+      .find((h) => h.point.clone().sub(eye).dot(fwd) > 0.3);
     this.aimPoint = first ? first.point.clone() : this.camera.position.clone().addScaledVector(fwd, 100);
   }
 
@@ -999,7 +1000,8 @@ export class Game {
       targets.push({ x: h.x - eye.x, y: h.y - 0.35 - eye.y, z: h.z - eye.z }); // Brust
     }
     if (targets.length === 0) return;
-    const out = aimAssistPull(this.aimDir(s), targets, 6, 0.35 * Math.min(1, dt * 10));
+    // Blickrichtung, nicht die Schulter-Schussrichtung (sonst dreht sich die Kamera selbst weg)
+    const out = aimAssistPull(this.aimDirRaw(s), targets, 6, 0.35 * Math.min(1, dt * 10));
     s.player.yaw = Math.atan2(-out.x, -out.z);
     s.player.pitch = Math.asin(Math.max(-1, Math.min(1, out.y)));
   }

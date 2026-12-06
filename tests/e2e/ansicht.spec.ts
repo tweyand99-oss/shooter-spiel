@@ -121,3 +121,55 @@ test('Prüfschwerpunkt 4: Umschalten beim Zielen und Nachladen → FOV wieder 75
   });
   expect(r).toEqual({ fov: 75, mode: 'ego', gun: true, avatar: false });
 });
+
+test('Fix 1: Controller + Zielen in Schulteransicht → Blick dreht sich nicht von selbst', async ({ page }) => {
+  await startSolo(page);
+  const r = await page.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.viewMode = 'schulter';
+    g.aimAssist = true;
+    const z = g.zombies.debugSpawn(-12, 0, 5000, 'gehen'); z.frozen = true; // Ziel weit außerhalb der 6°
+    z.position.z = 8;
+    const s = g.local;
+    s.input = { isDown: (a: string) => a === 'zielen', pressed: () => false, look: () => [0, 0], move: () => [0, 0], device: 'controller' };
+    s.player.teleport(0, 0, 0); s.player.yaw = Math.PI / 2; s.player.pitch = 0;
+    const yaw0 = s.player.yaw;
+    for (let i = 0; i < 30; i++) g.update(1 / 60);
+    return Math.abs(s.player.yaw - yaw0);
+  });
+  expect(r).toBeLessThan(0.01);
+});
+
+test('Fix 2: Zombie hinter der Schulter im Kamerastrahl → Schuss geht trotzdem nach vorn', async ({ page }) => {
+  await startSolo(page);
+  await page.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.viewMode = 'schulter';
+    const p = g.local.player;
+    p.teleport(0, 0, 0); p.yaw = Math.PI / 2; p.pitch = 0.2; // Blick nach −X leicht hoch → Kamera tiefer, hinten (+X) rechts (−Z)
+    const z = g.zombies.debugSpawn(1.0, 0, 5000, 'gehen'); z.frozen = true;
+    z.position.set(1.0, 0, -0.55);
+  });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.updateView(1 / 60);
+    const d = g.aimDir(g.local);
+    return { x: d.x, z: d.z };
+  });
+  expect(r.x).toBeLessThan(-0.7); // überwiegend nach vorn (−X)
+});
+
+test('Fix 3: Rücken eng in der Ecke → Kamera nicht hinter der Wand', async ({ page }) => {
+  await startSolo(page);
+  const r = await page.evaluate(() => {
+    const g = (window as Any).__game.game;
+    g.viewMode = 'schulter';
+    const p = g.local.player;
+    p.teleport(-12, 0, -7.65); // Hecke z = −8 (Dicke 0,3 → Fläche bei −7,85)
+    p.yaw = Math.PI; p.pitch = 0; // Blick nach +Z, Hecke direkt im Rücken
+    g.updateView(1 / 60);
+    return (window as Any).__game.camera.position.z;
+  });
+  expect(r).toBeGreaterThan(-7.85);
+});

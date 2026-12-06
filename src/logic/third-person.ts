@@ -17,8 +17,13 @@ export function shoulderOffset(yaw: number, pitch: number, crouched: boolean, ba
   };
 }
 
-/** Kameraabstand an Wänden kürzen: 0,2 m vor dem ersten Treffer, nie unter SHOULDER.min. */
+/**
+ * Kameraabstand an Wänden kürzen: 0,2 m vor dem ersten Treffer, möglichst nicht unter SHOULDER.min –
+ * ist die Wand näher, geht die Kamera notfalls bis 5 cm ans Auge heran (nie in die Wand).
+ */
 export function clampCameraDistance(wanted: number, hitDist: number | null): number {
   if (hitDist === null) return wanted;
-  return Math.max(SHOULDER.min, Math.min(wanted, hitDist - 0.2));
+  const free = hitDist - 0.2;
+  if (free < SHOULDER.min) return Math.max(0.05, Math.min(free, hitDist * 0.5));
+  return Math.min(wanted, free);
 }

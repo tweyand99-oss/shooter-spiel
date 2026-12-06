@@ -28,6 +28,7 @@ test('geduckt: Rückabstand 1,7', () => {
 test('Wand-Klemmung', () => {
   expect(clampCameraDistance(2.2, null)).toBe(2.2);
   expect(clampCameraDistance(2.2, 1.0)).toBeCloseTo(0.8);
-  expect(clampCameraDistance(2.2, 0.1)).toBe(0.3);
+  expect(clampCameraDistance(2.2, 0.4)).toBeCloseTo(0.2); // Wand näher als 0,5 m: nicht auf 0,3 aufrunden
+  expect(clampCameraDistance(2.2, 0.1)).toBeCloseTo(0.05);
   expect(clampCameraDistance(2.2, 5)).toBe(2.2);
 });
