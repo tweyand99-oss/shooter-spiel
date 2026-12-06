@@ -74,7 +74,7 @@ function applySettings(s: Settings) {
   input.invertY = s.invertY;
   audio.setVolumes(s.sfxVol, s.musicVol);
   fpsEl.hidden = !s.showFps;
-  if (game) game.aimAssist = s.aimAssist;
+  if (game) { game.aimAssist = s.aimAssist; game.viewMode = s.ansicht; }
   if (s.quality !== 'auto') applyQuality(s.quality);
   else auto = new AutoQuality(quality);
   void saveSettings(s);
@@ -95,6 +95,8 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
   ground.removeFromParent(); // die Karte hat ihren eigenen Boden (sonst flimmert es)
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
   g.aimAssist = settings.aimAssist;
+  g.viewMode = settings.ansicht;
+  void g.setLocalFigure(settings.figur);
   g.zombies.lowQuality = quality === 'niedrig';
   applyQuality(quality);
   g.onEvent((e) => {
@@ -397,6 +399,11 @@ function frame(now: number) {
     guestHook?.onFrame();
     if (menu.isOpen && input.pressed('pause') && input.device === 'controller' && !game.gameOver) enterPlay();
     else if (!menu.isOpen && input.pressed('pause')) openPause();
+    if (!menu.isOpen && input.pressed('ansicht')) {
+      game.toggleView();
+      settings = { ...settings, ansicht: game.viewMode };
+      void saveSettings(settings);
+    }
 
     if (mode === 'solo' && paused) game.updateView(0);
     else simulate(dt);

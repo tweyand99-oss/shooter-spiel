@@ -15,6 +15,7 @@ import { HazardView } from './hazard-view';
 import { WeaponEffects } from './weapon-effects';
 import { figureInfo, loadFigure } from './figures';
 import { standardFigure } from '../ui/figure-preview';
+import { shoulderOffset, clampCameraDistance } from '../logic/third-person';
 import { ZOMBIE_STATS, ZOMBIE_KINDS, pickKind, type ZombieKind } from '../logic/zombie-types';
 import { DropManager, DROP_CONFIG, DROP_NAMES, type Drop, type DropKind } from '../logic/drops';
 import { DropsView } from './drops-view';
@@ -128,6 +129,13 @@ export class Game {
   localInputBlocked = false;
   readonly role: 'solo' | 'host' | 'gast';
   private readonly avatars = new Map<number, THREE.Group>();
+  /** Ego-Sicht oder Schulterkamera (nur für die lokale Figur). */
+  viewMode: 'ego' | 'schulter' = 'ego';
+  /** Eigene Figur – nur in der Schulteransicht sichtbar. */
+  readonly localAvatar: THREE.Group;
+  /** Schulteransicht: Punkt unter dem Fadenkreuz (Ziel für Schüsse vom Auge aus). */
+  private aimPoint: THREE.Vector3 | null = null;
+  private readonly camRay = new THREE.Raycaster();
   private readonly interp = new SnapshotInterpolator(0.1);
   private lastSnap: Extract<NetMsg, { t: 'snap' }> | null = null;
   private localSwitchGraceUntil = 0;
@@ -242,6 +250,9 @@ export class Game {
     this.placeBox();
 
     this.view = new WeaponView(camera, scene, opts.maxDecals ?? 60);
+    this.localAvatar = makeAvatar(scene);
+    this.localAvatar.name = 'eigene_figur';
+    this.localAvatar.visible = false;
 
     // Spieler anlegen
     for (let i = 0; i < opts.players; i++) this.addSlot(i, i === this.localIndex ? localInput : IDLE_INPUT);
@@ -284,6 +295,21 @@ export class Game {
     for (const c of [...avatar.children]) c.removeFromParent();
     avatar.add(fig ?? standardFigure());
   }
+
+  /** Eigene Figur setzen (für die Schulteransicht; auch hockende Figuren, starr). */
+  async setLocalFigure(id: string) {
+    const av = this.localAvatar;
+    if (av.userData.figur === id) return;
+    av.userData.figur = id;
+    const fig = await loadFigure(id);
+    if (av.userData.figur !== id) return;
+    for (const c of [...av.children]) c.removeFromParent();
+    av.add(fig ?? standardFigure());
+  }
+
+  toggleView() { this.viewMode = this.viewMode === 'ego' ? 'schulter' : 'ego'; }
+
+  get firstPersonVisible(): boolean { return this.view.firstPersonVisible; }
 
   /** Mitspieler verlässt das Spiel: Figur weg, Zombie-Zahl auf 1 Spieler. */
   removeSlot(index: number) {
@@ -354,8 +380,17 @@ export class Game {
     if (!s) return;
     const eye = new THREE.Vector3();
     s.player.eye(eye);
-    this.camera.position.copy(eye);
     this.camera.rotation.set(s.player.pitch, s.player.yaw, 0, 'YXZ');
+    const aimingNow = this.inputOf(s).isDown('zielen') && !s.player.dead;
+    const shoulder = this.viewMode === 'schulter';
+    if (shoulder) this.placeShoulderCamera(eye, s, aimingNow);
+    else { this.camera.position.copy(eye); this.aimPoint = null; }
+    this.view.setFirstPersonVisible(!shoulder);
+    const la = this.localAvatar;
+    la.visible = shoulder && !s.player.dead;
+    la.position.set(s.player.position.x, s.player.position.y, s.player.position.z);
+    la.rotation.y = s.player.yaw;
+    la.scale.y = s.player.crouched ? 0.62 : 1;
     for (const [i, av] of this.avatars) {
       const p = this.slots[i]?.player;
       if (!p) continue;
@@ -373,6 +408,27 @@ export class Game {
     const w = s.weapons[s.held];
     const [mx, my] = this.inputOf(s).move();
     this.view.update(dt, mx !== 0 || my !== 0, aiming, w ? w.reloadProgress(this.now) : 0);
+  }
+
+  /** Kamera hinter die Schulter setzen (an Wänden näher heran) und den Punkt unter dem Fadenkreuz bestimmen. */
+  private placeShoulderCamera(eye: THREE.Vector3, s: Slot, aiming: boolean) {
+    const o = shoulderOffset(s.player.yaw, s.player.pitch, s.player.crouched);
+    const off = new THREE.Vector3(o.x, o.y, o.z);
+    let len = off.length();
+    if (aiming) len *= 0.6;
+    const dir = off.normalize();
+    this.camRay.set(eye, dir);
+    this.camRay.far = len + 0.2;
+    const hit = this.camRay.intersectObjects(this.worldMeshes, false)[0];
+    const dist = clampCameraDistance(len, hit ? hit.distance : null);
+    this.camera.position.copy(eye).addScaledVector(dir, dist);
+    // Fadenkreuz-Strahl aus der Kamera: erster Treffer auf Welt oder Zombie, sonst 100 m
+    const fwd = this.aimDirRaw(s);
+    this.camRay.set(this.camera.position, fwd);
+    this.camRay.far = 100;
+    const first = this.camRay.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
+      .find((h) => h.point.distanceTo(this.camera.position) > 0.05);
+    this.aimPoint = first ? first.point.clone() : this.camera.position.clone().addScaledVector(fwd, 100);
   }
 
   hud(): HudState {
@@ -619,6 +675,14 @@ export class Game {
   }
 
   private aimDir(s: Slot): THREE.Vector3 {
+    if (s.index === this.localIndex && this.viewMode === 'schulter' && this.aimPoint) {
+      const d = this.aimPoint.clone().sub(s.player.eye(new THREE.Vector3()) as THREE.Vector3);
+      if (d.lengthSq() > 0.01) return d.normalize();
+    }
+    return this.aimDirRaw(s);
+  }
+
+  private aimDirRaw(s: Slot): THREE.Vector3 {
     const { yaw, pitch } = s.player;
     return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   }
