@@ -190,6 +190,61 @@ def main(fig_path, lm_path, ual_path, out_path):
                 groups[bnames[int(D[v.index].argmin())]].add([v.index], 1.0, 'REPLACE')
                 fixed += 1
         log(o.name, 'Ausreißer korrigiert:', fixed)
+        haar = lm.get('haar')
+        if haar:  # lange Haare an der Farbe erkennen → Kopf/Oberkörper statt Arme
+            import colorsys
+            img = [n.image for n in o.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'][0]
+            W, H = img.size
+            px = np.empty(W * H * 4, dtype=np.float32); img.pixels.foreach_get(px); px = px.reshape(H, W, 4)
+            uv = np.empty(len(o.data.loops) * 2, dtype=np.float32); o.data.uv_layers.active.data.foreach_get('uv', uv)
+            vi = np.empty(len(o.data.loops), dtype=np.int32); o.data.loops.foreach_get('vertex_index', vi)
+            vuv = np.zeros((len(o.data.vertices), 2)); vuv[vi] = uv.reshape(-1, 2)
+            rgb = px[(np.clip(vuv[:, 1], 0, 1) * (H - 1)).astype(int), (np.clip(vuv[:, 0], 0, 1) * (W - 1)).astype(int), :3]
+            z_low, z_top = P['spine3'].z, P['kopf'].z
+            # Netz-Inseln (zusammenhängende Teile) bestimmen: eine Insel ist ganz Haar oder gar nicht
+            import bmesh
+            bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+            island = np.full(len(o.data.vertices), -1)
+            k = 0
+            for v0 in bm.verts:
+                if island[v0.index] >= 0:
+                    continue
+                st = [v0]; island[v0.index] = k
+                while st:
+                    x = st.pop()
+                    for e in x.link_edges:
+                        w = e.other_vert(x)
+                        if island[w.index] < 0:
+                            island[w.index] = k; st.append(w)
+                k += 1
+            bm.free()
+            is_hair = np.zeros(len(o.data.vertices), dtype=bool)
+            for v in o.data.vertices:
+                z = v.co.z
+                if not (haar['z'][0] <= z <= z_top) or abs(v.co.x) > haar.get('x_max', 0.3):
+                    continue
+                vm = haar.get('vorn_mitte')  # Haut vorne in der Mitte (Dekolleté) nie als Haar werten
+                if vm and abs(v.co.x) < vm['x'] and v.co.y < vm['y'] and z < vm['z']:
+                    continue
+                h, sat, _ = colorsys.rgb_to_hsv(*rgb[v.index])
+                if not (haar['h'][0] <= h * 360 <= haar['h'][1] and haar['s'][0] <= sat <= haar['s'][1]):
+                    continue
+                is_hair[v.index] = True
+            votes = np.bincount(island, weights=is_hair.astype(float), minlength=k)
+            sizes = np.bincount(island, minlength=k)
+            hair_island = votes / np.maximum(sizes, 1) >= haar.get('anteil', 0.5)
+            n_h = 0
+            for v in o.data.vertices:
+                if not hair_island[island[v.index]] or v.co.z > z_top:
+                    continue
+                t = max(0.0, min(1.0, (v.co.z - z_low) / max(z_top - z_low, 1e-3)))
+                # oben am Kopf, unten anteilig mit dem Körper darunter (sonst sticht Stoff durch)
+                for g in list(v.groups):
+                    if idx2name[g.group] in col:
+                        g.weight *= (1 - t)
+                groups['DEF-head'].add([v.index], t, 'ADD')
+                n_h += 1
+            log(o.name, 'Haar-Punkte an Kopf/Oberkörper:', n_h, 'Inseln:', int(hair_island.sum()), 'von', k)
         # Brust/Po: weiche Kugel, nur auf der zugewandten Seite
         for name, (kind, s) in SPRING.items():
             c = P[f'{kind}.{s}']

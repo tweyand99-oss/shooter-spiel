@@ -53,3 +53,7 @@ Blender 5.3 als Python-Modul (`pip install bpy==5.3.0 --break-system-packages`),
 4. `gltf-transform optimize rig-tmp/<id>.glb ../../public/assets/figuren/<id>-rig.glb --no-simplify --no-join --no-flatten --no-instance --texture-size 4096 --texture-compress webp --compress false`
 
 Ergebnis Nyxpaw: `rig-nyxpaw-posen.png`, Schärfe gegen Original `rig-nyxpaw-schaerfe.png` (gleich).
+
+Ofelia (A-Pose): `landmarken/ofelia.json` mit Haar-Erkennung (`haar`: Farbton/Sättigung/Höhe; je Netz-Insel abgestimmt, oben Kopf, unten anteilig Körper). Grenze: Beim starken Vorbeugen (Ducken/Sprinten) liegen die langen Haare zerzaust auf den Schultern – bräuchte Haar-Knochen/Physik. Posen `rig-ofelia-posen.png`, Schärfe Original/Rig/Nyxpaw `rig-schaerfe.png`.
+Beide Rig-Dateien mit `--compress meshopt` (2,1–2,2 MB, Schärfe unverändert).
+Skimaske (Girl 2) **nicht** geriggt: rechter Arm eng gefaltet (Unter- an Oberarm), Waffe mit der Hand verschmolzen → würde beim Strecken reißen. Bräuchte erst Umposen/Trennen in Blender.
