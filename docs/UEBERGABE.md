@@ -4,6 +4,15 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 06.12.2026 (Mittag) – Claude
+
+**Erledigt:** Automatischer Ablauf eingerichtet. Ab jetzt arbeiten Claude und Gemini nur noch über Pull Requests
+(siehe `AGENTS.md`, Abschnitt 5 und 6): Tests + Gemini-Review + automatisches Zusammenführen und Veröffentlichen.
+
+**Offen für Timo:** `GEMINI_API_KEY` als Repository-Secret hinterlegen, sonst steht im Review nur ein Hinweis.
+
+---
+
 ## 06.12.2026 – Claude
 
 **Erledigt:** Regeln für mehrere KIs angelegt (`AGENTS.md`, `GEMINI.md`, diese Datei).

@@ -1,14 +1,35 @@
-name: Gemini Code Review
+name: PR-Automatik (Tests, Gemini-Review, Zusammenführen)
+
+# Ablauf bei jedem Pull Request aus diesem Repo (egal ob von Claude oder Gemini):
+#   1. Tests + Build      2. Gemini schreibt ein Review als Kommentar
+#   3. Wenn die Tests grün sind: automatisch in main zusammenführen und veröffentlichen.
+# Entwürfe (Draft-PRs) werden nur geprüft, nicht zusammengeführt.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
   gemini-review:
     runs-on: ubuntu-latest
     steps:
@@ -34,35 +55,50 @@ jobs:
           with open("truncated_diff.txt", "r", encoding="utf-8", errors="ignore") as f:
               diff_content = f.read()
 
-          if not diff_content.strip():
+          key = os.environ.get("GEMINI_API_KEY", "")
+          if not key:
+              review_text = "⚠️ Kein `GEMINI_API_KEY` hinterlegt (Settings → Secrets and variables → Actions)."
+          elif not diff_content.strip():
               review_text = "Keine relevanten Code-Änderungen für ein Review gefunden."
           else:
               prompt = f"""Du bist ein erfahrener Game-Developer und Senior Software Engineer.
-              Analysiere den folgenden Git-Diff eines Pull Requests für unser Spiel.
+              Analysiere den folgenden Git-Diff eines Pull Requests für unser Browser-Spiel
+              (Three.js, TypeScript, Vite, Rapier, PeerJS; Regeln stehen in AGENTS.md).
               Prüfe gezielt auf:
               1. Bugs, Logikfehler oder Performance-Engpässe (z. B. in Game-Loops)
               2. Architektur- und Code-Qualität
               3. Konkrete Verbesserungsvorschläge mit kurzen Code-Beispielen
 
               Formatiere deine Antwort übersichtlich in Markdown auf Deutsch.
+              Beginne mit einer Zeile „Bewertung: OK“ oder „Bewertung: Probleme gefunden“.
 
               Git Diff:
               ```diff
               {diff_content}
               ```"""
 
-              url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key={os.environ['GEMINI_API_KEY']}"
               payload = json.dumps({
                   "contents": [{"parts": [{"text": prompt}]}]
               }).encode("utf-8")
 
-              req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-              try:
-                  with urllib.request.urlopen(req) as resp:
-                      result = json.loads(resp.read().decode("utf-8"))
-                      review_text = result["candidates"][0]["content"]["parts"][0]["text"]
-              except Exception as e:
-                  review_text = f"⚠️ Fehler bei der Kommunikation mit der Gemini API: {str(e)}"
+              # Pro zuerst; ein kostenloser API-Key erlaubt oft nur Flash-Modelle.
+              fehler = []
+              review_text = None
+              for modell in ["gemini-2.5-pro", "gemini-flash-latest", "gemini-2.5-flash"]:
+                  url = f"https://generativelanguage.googleapis.com/v1beta/models/{modell}:generateContent"
+                  req = urllib.request.Request(url, data=payload, headers={
+                      "Content-Type": "application/json",
+                      "x-goog-api-key": key,
+                  })
+                  try:
+                      with urllib.request.urlopen(req, timeout=180) as resp:
+                          result = json.loads(resp.read().decode("utf-8"))
+                          review_text = f"_Modell: {modell}_\n\n" + result["candidates"][0]["content"]["parts"][0]["text"]
+                          break
+                  except Exception as e:
+                      fehler.append(f"{modell}: {e}")
+              if review_text is None:
+                  review_text = "⚠️ Fehler bei der Kommunikation mit der Gemini API:\n\n" + "\n".join(f"- {f}" for f in fehler)
 
           with open("review_output.md", "w", encoding="utf-8") as f:
               f.write("## 🤖 Gemini Code Review\n\n" + review_text)
@@ -80,3 +116,26 @@ jobs:
               repo: context.repo.repo,
               body: body
             });
+
+  zusammenfuehren:
+    needs: [pruefen, gemini-review]
+    # Nur PRs aus diesem Repo (keine fremden Forks), keine Entwürfe, nur nach main.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false &&
+      github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: In main zusammenführen
+        run: gh pr merge ${{ github.event.pull_request.number }} --squash --delete-branch
+      # Ein Zusammenführen mit dem GITHUB_TOKEN startet keine weiteren Workflows –
+      # deshalb die Veröffentlichung hier ausdrücklich anstoßen.
+      - name: Veröffentlichung starten
+        run: gh workflow run pages.yml --ref main
