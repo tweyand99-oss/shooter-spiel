@@ -17,3 +17,15 @@ Task 7: Ruling: Oberkörper immer Pistolen-Clip (auch beim Rennen) — Spieler t
 Task 7: Ruling: Code vor e2e-Tests geschrieben (TDD-Verstoß), Tests danach rot/grün über Namensfehler DEF-handR gesehen — dokumentiert.
 Task 7: Ruling: Schulter-Schuss-Test auf bis zu 3 Schüsse umgestellt — unter Volllast wackelig (bekannter Punkt: frischer Zombie erst im nächsten Bild treffbar).
 Task 7: complete (commits cca3174~..cca3174, tests: vitest 127/127, playwright 98/98, Draw-Calls Schulter 67)
+Final review: frischer Prüfer (opus) — Critical 1, Important 2, Minor 8
+Final: fixed Zielhilfe dreht Schulterkamera (aimDirRaw) — e2e „Fix 1“ RED→GREEN, suite 101/101 + 127/127
+Final: fixed Schuss nach hinten bei Hindernis zwischen Kamera und Auge — e2e „Fix 2“ RED→GREEN
+Final: fixed Kamera in der Wand bei < 0,5 m — e2e „Fix 3“ RED→GREEN, Unit-Test angepasst
+Final: minor (deferred): Zielpunkt ein Bild alt (schnelles Umsehen)
+Final: minor (deferred): Bewegungs-/Federwerte springen beim Umschalten auf Schulter oder Teleport (kurzer Sprint-/Wackelstoß)
+Final: minor (deferred): Feder-Beschleunigung mit ungekapptem dt → leichtes Zittern bei sehr kurzen Bildern
+Final: minor (deferred): Speicher-Neuanlagen je Bild (Federn, Waffe, Strahl-Listen), 2 Strahltests je Bild ohne BVH
+Final: minor (deferred): Object3D.clone kopiert Animationsclips per JSON bei jedem Figurenladen (kurzer Ruckler)
+Final: minor (deferred): Waffenmodelle werden beim Wechsel nicht freigegeben
+Final: minor (deferred): Jump_Start wiederholt sich, Jump_Land ungenutzt
+Final: minor (deferred): alter Mixer läuft nach Figurwechsel weiter (GC räumt meist)
