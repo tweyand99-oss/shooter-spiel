@@ -81,22 +81,57 @@ jobs:
                   "contents": [{"parts": [{"text": prompt}]}]
               }).encode("utf-8")
 
-              # Pro zuerst; ein kostenloser API-Key erlaubt oft nur Flash-Modelle.
+              # Verfügbare Modelle bei Google abfragen (Namen ändern sich mit der Zeit).
+              import re, urllib.error
+              def kurz_fehler(e):
+                  if isinstance(e, urllib.error.HTTPError):
+                      try:
+                          return f"HTTP {e.code}: " + e.read().decode("utf-8", "ignore")[:300]
+                      except Exception:
+                          pass
+                  return str(e)
+
               fehler = []
+              modelle = []
+              try:
+                  lreq = urllib.request.Request(
+                      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+                      headers={"x-goog-api-key": key})
+                  with urllib.request.urlopen(lreq, timeout=60) as resp:
+                      alle = json.loads(resp.read().decode("utf-8")).get("models", [])
+                  def passt(m):
+                      n = m["name"].split("/")[-1]
+                      if "generateContent" not in m.get("supportedGenerationMethods", []):
+                          return False
+                      if not n.startswith("gemini"):
+                          return False
+                      return not any(w in n for w in ["tts", "image", "embedding", "live", "audio", "exp", "lite", "nano", "robotics", "computer-use"])
+                  def version(n):
+                      z = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
+                      return float(z.group(1)) if z else 0.0
+                  namen = [m["name"].split("/")[-1] for m in alle if passt(m)]
+                  pro = sorted([n for n in namen if "pro" in n], key=lambda n: (version(n), "preview" not in n), reverse=True)
+                  flash = sorted([n for n in namen if "flash" in n], key=lambda n: (version(n), "preview" not in n), reverse=True)
+                  modelle = (pro[:2] + flash[:3]) or namen[:3]
+              except Exception as e:
+                  fehler.append("Modell-Liste: " + kurz_fehler(e))
+              if not modelle:
+                  modelle = ["gemini-flash-latest", "gemini-pro-latest"]
+
               review_text = None
-              for modell in ["gemini-2.5-pro", "gemini-flash-latest", "gemini-2.5-flash"]:
+              for modell in modelle:
                   url = f"https://generativelanguage.googleapis.com/v1beta/models/{modell}:generateContent"
                   req = urllib.request.Request(url, data=payload, headers={
                       "Content-Type": "application/json",
                       "x-goog-api-key": key,
                   })
                   try:
-                      with urllib.request.urlopen(req, timeout=180) as resp:
+                      with urllib.request.urlopen(req, timeout=300) as resp:
                           result = json.loads(resp.read().decode("utf-8"))
                           review_text = f"_Modell: {modell}_\n\n" + result["candidates"][0]["content"]["parts"][0]["text"]
                           break
                   except Exception as e:
-                      fehler.append(f"{modell}: {e}")
+                      fehler.append(f"{modell}: " + kurz_fehler(e))
               if review_text is None:
                   review_text = "⚠️ Fehler bei der Kommunikation mit der Gemini API:\n\n" + "\n".join(f"- {f}" for f in fehler)
 
