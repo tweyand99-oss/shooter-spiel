@@ -1,0 +1,53 @@
+# Regeln für KI-Helfer (Claude, Gemini/Antigravity und andere)
+
+Dieses Repo wird abwechselnd von mehreren KIs bearbeitet. Diese Datei ist für **alle** verbindlich.
+Sprache im Projekt: **Deutsch** (Texte im Spiel, Kommentare, Commit-Nachrichten).
+
+## 1. Bevor du anfängst
+
+1. `git pull` – immer zuerst den neuesten Stand holen.
+2. **`docs/UEBERGABE.md` lesen.** Dort steht, was zuletzt gemacht wurde, was halb fertig ist und was als Nächstes dran ist.
+3. Diese Datei und das README lesen. Größere Entwürfe und Pläne liegen in `docs/superpowers/specs/` und `docs/superpowers/plans/`.
+
+## 2. Goldene Regeln
+
+- **Immer nur eine KI zur selben Zeit.** Nie gleichzeitig Gemini und Claude an diesem Repo arbeiten lassen.
+- **Kein Umbau der Architektur.** Kein Wechsel auf JavaScript, React, Tailwind, Socket.io oder andere Frameworks. Keine neuen Abhängigkeiten ohne Rückfrage bei Timo.
+- **Keine Server, keine Kosten.** Das Spiel läuft komplett im Browser über GitHub Pages; Koop läuft Peer-to-Peer über PeerJS (WebRTC). Höchstens 2 Spieler.
+- **Kleine Schritte.** Eine Aufgabe → testen → committen → `docs/UEBERGABE.md` aktualisieren → pushen.
+- **Tests müssen grün bleiben.** Vor jedem Commit `npm test` und `npm run build`. Wenn möglich auch `npm run test:e2e`.
+- **Nichts löschen, was du nicht verstehst.** Bei Unklarheit lieber in `docs/UEBERGABE.md` unter „Offene Fragen“ notieren.
+- **Lizenzen:** Nur Modelle, Klänge und Texturen mit CC0, CC BY oder CC BY-NC-SA (nicht ND). Jeden Eintrag in `public/assets/LIZENZEN.md` nachtragen. Nichts aus Call of Duty oder anderen kommerziellen Spielen kopieren.
+- **Inhalt:** Figuren sind eindeutig erwachsen, keine Nacktheit. Keine verfassungswidrigen Kennzeichen (§ 86a StGB).
+- **Leistung:** Muss auf Intel UHD Graphics (Timos Laptop) flüssig laufen. Ziel ≥ 50–60 FPS auf Niedrig/Mittel.
+
+## 3. Technik und Aufbau
+
+- Three.js + **TypeScript**, Build mit **Vite**. Physik: Rapier (WASM). Wegfindung: recast-navigation. Koop: PeerJS.
+- `src/logic/` – reine Spiellogik **ohne** Three.js; jede Änderung hier braucht Vitest-Tests in `tests/`.
+- `src/engine/` – Darstellung, Physik, Figuren (`figures.ts`, `figure-animator.ts`), Koop (`coop.ts`, `net.ts`).
+- `src/ui/` – HUD, Menüs, Einstellungen, Figurenvorschau.
+- `public/assets/` – fertige Modelle (GLB), Klänge, `LIZENZEN.md`.
+- `assets-quelle/` – Quelldateien und Werkzeuge (z. B. `figuren/riggen.py` für Blender 5.3).
+- Karten aus Blender werden über Objektnamen erkannt (siehe README).
+
+### Figuren (Stand 06.12.2026)
+
+- Geriggt: Nyxpaw, Ofelia (`public/assets/figuren/*-rig.glb`). Brust-/Po-Federphysik über eigene Federn (`src/logic/spring.ts`), **nicht** über die Bibliothek `wiggle`.
+- Netzwerk: Figurenwahl wird über das bestehende Protokoll in `src/logic/net-protocol.ts` synchronisiert. Neue Felder (z. B. Outfit, Tattoos) dort ergänzen und testen.
+
+## 4. Befehle
+
+```bash
+npm ci             # Abhängigkeiten installieren (einmalig)
+npm run dev        # Spiel lokal starten (Link erscheint im Terminal)
+npm test           # Logik-Tests
+npm run test:e2e   # Browser-Tests (braucht Playwright-Browser)
+npm run build      # Prüfen, ob alles baut
+```
+
+## 5. Zum Schluss jeder Sitzung (Pflicht)
+
+1. `docs/UEBERGABE.md` aktualisieren: Datum, wer (Claude/Gemini), was erledigt, was halb fertig, nächster Schritt.
+2. Commit mit verständlicher deutscher Nachricht, z. B. `Gemini: Outfit-Schalter im Figurenmenü`.
+3. `git push`. Erst dann darf die andere KI weitermachen.
