@@ -1,0 +1,82 @@
+name: Gemini Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  gemini-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Code-Änderungen (Diff) extrahieren
+        id: diff
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          git diff origin/${{ github.base_ref }}...HEAD > pr_diff.txt
+          head -c 30000 pr_diff.txt > truncated_diff.txt
+
+      - name: Gemini API für Code-Review aufrufen
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          with open("truncated_diff.txt", "r", encoding="utf-8", errors="ignore") as f:
+              diff_content = f.read()
+
+          if not diff_content.strip():
+              review_text = "Keine relevanten Code-Änderungen für ein Review gefunden."
+          else:
+              prompt = f"""Du bist ein erfahrener Game-Developer und Senior Software Engineer.
+              Analysiere den folgenden Git-Diff eines Pull Requests für unser Spiel.
+              Prüfe gezielt auf:
+              1. Bugs, Logikfehler oder Performance-Engpässe (z. B. in Game-Loops)
+              2. Architektur- und Code-Qualität
+              3. Konkrete Verbesserungsvorschläge mit kurzen Code-Beispielen
+
+              Formatiere deine Antwort übersichtlich in Markdown auf Deutsch.
+
+              Git Diff:
+              ```diff
+              {diff_content}
+              ```"""
+
+              url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key={os.environ['GEMINI_API_KEY']}"
+              payload = json.dumps({
+                  "contents": [{"parts": [{"text": prompt}]}]
+              }).encode("utf-8")
+
+              req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      result = json.loads(resp.read().decode("utf-8"))
+                      review_text = result["candidates"][0]["content"]["parts"][0]["text"]
+              except Exception as e:
+                  review_text = f"⚠️ Fehler bei der Kommunikation mit der Gemini API: {str(e)}"
+
+          with open("review_output.md", "w", encoding="utf-8") as f:
+              f.write("## 🤖 Gemini Code Review\n\n" + review_text)
+          EOF
+
+      - name: Review als Kommentar im Pull Request posten
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('review_output.md', 'utf8');
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
