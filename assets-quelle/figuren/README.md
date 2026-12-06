@@ -39,3 +39,17 @@ Alle 7 Frauen geprüft scharf (Nahaufnahmen `vergleich-*.png`, Gesamtbild `vorsc
    (ohne meshopt-Komprimierung; Ofelia zusätzlich ohne Normal-Map via `ohne-normalmap.mjs`)
 Größen: 1,5–14,5 MB je Figur. Im Spiel später nur die gewählte(n) Figur(en) laden.
 Offen vor dem Einbau: Nike-Logos (Girl 3), Skelett/Rig + Brust-/Po-Physik, Umposen der hockenden/knienden.
+
+## Riggen (06.12.2026)
+
+Blender 5.3 als Python-Modul (`pip install bpy==5.3.0 --break-system-packages`), Animationen: Quaternius Universal Animation Library (Standard, CC0), glTF-Spiegel `github.com/J-Ponzo/gltf-universal-animation-library`.
+
+1. Gelenkpunkte ablesen: Punktwolke (Vorder-/Seitenansicht mit Raster) erzeugen, Werte in `landmarken/<id>.json` eintragen (Blender-Koordinaten: Z oben, Blick nach −Y, `.L` = +X).
+2. `python3 riggen.py <figur.glb> landmarken/<id>.json <ual.gltf> rig-tmp/<id>.glb`
+   - Gewichte über eine geschlossene Voxel-Hülle (die Wärmeverteilung scheitert an offenen KI-Netzen), geglättet, auf 4 Einflüsse begrenzt, punktgenau auf die Figur übertragen; Ausreißer (Hauptknochen viel weiter weg als der nächste) bekommen den nächsten Knochen.
+   - Brust-/Po-Knochen (`DEF-brust.L/R`, `DEF-po.L/R`) mit weicher Kugel (Radius in der JSON) für die Federphysik.
+   - Clips werden über Weltdrehungen übertragen, Ruhe-Richtungen vorher angeglichen → T- und A-Pose gehen.
+3. Prüfen: `npx vite` starten, dann `node rig-pruefen.mjs <glb> "Clip:Anteil:Ansicht,…" bild.png` (Ansicht v/s/h/n/d; unbekannter Clip = Ruhepose).
+4. `gltf-transform optimize rig-tmp/<id>.glb ../../public/assets/figuren/<id>-rig.glb --no-simplify --no-join --no-flatten --no-instance --texture-size 4096 --texture-compress webp --compress false`
+
+Ergebnis Nyxpaw: `rig-nyxpaw-posen.png`, Schärfe gegen Original `rig-nyxpaw-schaerfe.png` (gleich).
