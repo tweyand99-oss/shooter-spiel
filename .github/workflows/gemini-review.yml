@@ -32,6 +32,7 @@ jobs:
 
   gemini-review:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
@@ -126,10 +127,16 @@ jobs:
                       "x-goog-api-key": key,
                   })
                   try:
-                      with urllib.request.urlopen(req, timeout=300) as resp:
+                      with urllib.request.urlopen(req, timeout=120) as resp:
                           result = json.loads(resp.read().decode("utf-8"))
-                          review_text = f"_Modell: {modell}_\n\n" + result["candidates"][0]["content"]["parts"][0]["text"]
+                      kandidaten = result.get("candidates", [])
+                      teile = kandidaten[0].get("content", {}).get("parts", []) if kandidaten else []
+                      text = "".join(t.get("text", "") for t in teile)
+                      if text.strip():
+                          review_text = f"_Modell: {modell}_\n\n" + text
                           break
+                      grund = kandidaten[0].get("finishReason") if kandidaten else result.get("promptFeedback")
+                      fehler.append(f"{modell}: leere Antwort ({grund})")
                   except Exception as e:
                       fehler.append(f"{modell}: " + kurz_fehler(e))
               if review_text is None:
