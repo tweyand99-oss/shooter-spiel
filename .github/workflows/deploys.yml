@@ -1,0 +1,47 @@
+name: Auto-Deploy Three.js Spiel
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code laden
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten (falls package.json vorhanden)
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Installieren und Bauen (Vite/Webpack)
+        if: hashFiles('package.json') != ''
+        run: |
+          npm install
+          npm run build
+
+      - name: Ordner für Veröffentlichung vorbereiten
+        run: |
+          if [ -d "dist" ]; then
+            cp -r dist ./_site
+          else
+            mkdir -p ./_site
+            cp -r * ./_site/ 2>/dev/null || true
+          fi
+
+      - name: GitHub Pages hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+      - name: Live schalten
+        id: deployment
+        uses: actions/deploy-pages@v4
