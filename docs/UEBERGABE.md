@@ -17,6 +17,8 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 - Nahkampf: Ausfallschritt, Treffer-Ereignis (Ton, Marker beim Gast). Hunde 5,5 m/s, Biss 15, alle 1,0 s.
 - AGENTS.md: alte Regeln wiederhergestellt + Rückfrage-Regel (PR #5), doppelte `deploys.yml` entfernt.
 
+**Gemini-Review PR #6:** berechtigt und behoben (PR „paket1-review“): Strahl-Zielliste nur einmal je Bild statt je Kugel, Hilfsvektor statt `clone()`, verrutschter Kommentar in `audio.ts`. Unberechtigt: „doppelter Ausfallschritt beim Host“ – der zweite Schritt steht in `updateGuest`, das nur beim Gast läuft; „Feuerregen tötet nicht mehr“ – die Zombies brennen über `zombies.burn(...)` (Browser-Test in `drops.spec.ts`).
+
 **Halb fertig:** 1.6 Zombie-Geräusche (wartet auf Timos Sound-Ordner `G:\Eigener shooter, dateien`; Laptop + Desktop-App nötig). Schlachtermesser an der Wand kommt mit Paket 2 (Wandkäufe).
 
 **Nächster Schritt:** Timo testet Paket 1; danach Paket 2 (HUD und Kaufen).
