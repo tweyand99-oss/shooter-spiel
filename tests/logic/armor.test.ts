@@ -21,6 +21,6 @@ test('Helm bricht: Überschuss geht aufs Leben', () => {
 test('Weste schützt den Körper, Glieder immer ungeschützt', () => {
   const a = { helm: 100, weste: 100 };
   expect(applyArmorHit(a, 'koerper', 60).hpDamage).toBe(0);
-  expect(applyArmorHit(a, 'glied', 60)).toEqual({ hpDamage: 60, broke: null });
+  expect(applyArmorHit(a, 'bein', 60)).toEqual({ hpDamage: 60, broke: null });
   expect(a).toEqual({ helm: 100, weste: 40 });
 });

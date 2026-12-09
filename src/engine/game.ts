@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
-import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, type WeaponId, type HitZone } from '../logic/weapons';
+import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, betterZone, falloffFactor, type WeaponId, type HitZone, type WeaponClass } from '../logic/weapons';
 import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
@@ -26,7 +26,9 @@ import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
 
 export const LAVA_DPS = 20;
-export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7 } as const;
+export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
+/** Feuerregen: so lange brennen die Zombies, bis sie umfallen (nach der fallenden Glut). */
+const FIRE_RAIN_BURN_SEC = 0.9;
 const INTERACT_RANGE = 1.9;
 
 export type GameEvent =
@@ -45,7 +47,7 @@ export type GameEvent =
   | { kind: 'panzer'; part: 'helm' | 'weste' }
   | { kind: 'stampfer'; x: number; z: number }
   | { kind: 'boss'; round: number }
-  | { kind: 'effekt'; type: 'blitz' | 'explosion' | 'strahl' | 'wirbel'; points: number[]; player: number; weapon: WeaponId }
+  | { kind: 'effekt'; type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen'; points: number[]; player: number; weapon: WeaponId }
   | { kind: 'gefahr'; hazard: 'saeure' | 'brand'; x: number; z: number; ttl: number }
   | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
@@ -644,6 +646,12 @@ export class Game {
       // Mündungsfeuer und Wechsel sofort zeigen; Treffer rechnet der Host
       const w = s.weapons[s.held];
       w.update(this.now);
+      s.meleeCooldown -= dt;
+      if (inp.pressed('nahkampf') && s.meleeCooldown <= 0) {
+        s.meleeCooldown = MELEE.cooldownSec;
+        const d = this.aimDirRaw(s);
+        s.player.push(d.x, d.z, MELEE.lunge); // Ausfallschritt lokal, Treffer rechnet der Host
+      }
       if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
         s.held = (s.held + 1) % s.weapons.length;
         this.localSwitchGraceUntil = this.now + LOCAL_SWITCH_GRACE_SEC;
@@ -762,13 +770,13 @@ export class Game {
     const add = (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => {
       const prev = hits.get(z);
       // Schrot: Schaden je Zombie aufsummieren, beste Trefferzone merken
-      hits.set(z, { dmg: (prev?.dmg ?? 0) + dmg, zone: prev?.zone === 'kopf' ? 'kopf' : zone, part: prev?.part ?? part });
+      hits.set(z, { dmg: (prev?.dmg ?? 0) + dmg, zone: prev ? betterZone(prev.zone, zone) : zone, part: prev?.part ?? part });
     };
     const st = w.stats;
     const dir = this.aimDir(s);
     switch (st.mode) {
       case 'treffer':
-        for (const d of spreadDirections(dir, spread, st.pellets, Math.random)) this.traceShot(s, origin, d, st.damage, st.pierce ?? 0, add);
+        for (const d of spreadDirections(dir, spread, st.pellets, Math.random)) this.traceShot(s, origin, d, st.damage, st.pierce ?? 0, add, st.class);
         break;
       case 'explosiv': {
         const at = this.impactPoint(origin, spreadDirections(dir, spread, 1, Math.random)[0]);
@@ -815,23 +823,34 @@ export class Game {
     this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
   }
 
-  /** Ein Strahl: trifft bis zu 1 + pierce verschiedene Zombies, eine Wand stoppt ihn. */
-  private traceShot(s: Slot, origin: THREE.Vector3, d: Vec3, damage: number, pierce: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void) {
+  /**
+   * Ein Strahl: trifft bis zu 1 + pierce verschiedene Zombies, eine Wand stoppt ihn.
+   * Je Zombie zählt die beste Zone entlang des Strahls (Arm vor dem Gesicht → Kopf; F1).
+   * Der Rumpf wird nach Trefferhöhe in Brust (obere Hälfte) und Bauch geteilt.
+   */
+  private traceShot(s: Slot, origin: THREE.Vector3, d: Vec3, damage: number, pierce: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void, cls?: WeaponClass) {
     this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
     this.raycaster.far = 120;
-    const seen = new Set<Zombie>();
-    let first = true;
+    const found: { z: Zombie; zone: HitZone; part: ZombiePart; dist: number }[] = [];
+    let firstPoint: THREE.Vector3 | null = null;
     for (const hit of this.raycaster.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)) {
-      const ud = hit.object.userData as { zombieId?: number; zone?: HitZone; part?: ZombiePart };
+      const ud = hit.object.userData as { zombieId?: number; zone?: HitZone; part?: ZombiePart; vis?: string };
       if (ud.zombieId === undefined) break; // Wand
       const z = this.zombies.list.find((q) => q.id === ud.zombieId);
-      if (!z || z.state === 'tot' || seen.has(z)) continue;
-      seen.add(z);
-      add(z, computeDamage(damage, ud.zone!), ud.zone!, ud.part!);
-      if (first && s.index === this.localIndex) this.bloodBehind(hit.point, d);
-      first = false;
-      if (seen.size > pierce) break;
+      if (!z || z.state === 'tot') continue;
+      let zone = ud.zone!;
+      if (ud.vis === 'koerper') zone = hit.object.worldToLocal(hit.point.clone()).y >= 0 ? 'brust' : 'bauch';
+      const known = found.find((f) => f.z === z);
+      if (known) {
+        if (betterZone(known.zone, zone) !== known.zone) { known.zone = zone; known.part = ud.part!; }
+        continue;
+      }
+      if (found.length > pierce) break;
+      found.push({ z, zone, part: ud.part!, dist: hit.distance });
+      firstPoint ??= hit.point.clone();
     }
+    for (const f of found) add(f.z, computeDamage(damage, f.zone, cls ? falloffFactor(cls, f.dist) : 1), f.zone, f.part);
+    if (firstPoint && s.index === this.localIndex) this.bloodBehind(firstPoint, d);
   }
 
   private bloodBehind(point: THREE.Vector3, d: Vec3) {
@@ -980,11 +999,15 @@ export class Game {
       if ((dx * dir.x + dz * dir.z) / (d * Math.hypot(dir.x, dir.z) || 1) < 0.5) continue; // nur vorn
       if (d < bestD) { best = z; bestD = d; }
     }
+    // kurzer Ausfallschritt nach vorn (der Gast macht ihn selbst, er steuert seine Bewegung)
+    if (!s.remote) s.player.push(dir.x, dir.z, MELEE.lunge);
     if (!best) return;
     this.meleeKill = true;
     const res = this.zombies.hit(best, 'koerper', MELEE.damage, s.index);
     this.meleeKill = false;
     if (res === 'lebt') s.wallet.earn('treffer');
+    // Treffer-Ereignis: Ton beim Schläger, Marker beim Gast (über die Koop-Weitergabe)
+    this.emit({ kind: 'treffer', player: s.index, kopf: false, kill: res === 'tot' });
     if (s.index === this.localIndex) this.view.showHitMarker(res === 'tot');
   }
 
@@ -1130,15 +1153,20 @@ export class Game {
       case 'doppelt':
         this.drops.activateDouble();
         break;
-      case 'feuerregen':
+      case 'feuerregen': {
+        // F2: Glut fällt sichtbar vom Himmel, die Zombies verbrennen in ≈ 1 s (statt lautlos umzufallen).
+        const points: number[] = [];
         for (const z of [...this.zombies.list]) {
           if (z.state === 'tot') continue;
+          points.push(Math.round(z.position.x * 100) / 100, Math.round(z.position.z * 100) / 100);
           // Boss verliert nur einen Teil seiner LP; alle anderen sterben ohne Einzelpunkte
           if (z.kind === 'boss') this.zombies.hit(z, 'koerper', z.maxHp * DROP_CONFIG.bossDamageShare, -1);
-          else this.zombies.hit(z, 'koerper', 1e12, -1);
+          else this.zombies.burn(z, (z.hp + (z.armor?.weste ?? 0)) / FIRE_RAIN_BURN_SEC + 50, FIRE_RAIN_BURN_SEC + 0.3, -1);
         }
+        this.emit({ kind: 'effekt', type: 'feuerregen', points, player: by.index, weapon: 'pistole' });
         by.wallet.bonus(DROP_CONFIG.feuerregenPoints);
         break;
+      }
       case 'bretter':
         for (const b of this.barricadeSpots) {
           b.barricade.boards = BOARD_COUNT;

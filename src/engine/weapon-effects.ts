@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export interface EffectEvent {
-  type: 'blitz' | 'explosion' | 'strahl' | 'wirbel';
+  type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen';
   points: number[];
   weapon: string;
 }
@@ -22,6 +22,7 @@ export class WeaponEffects {
       case 'strahl': this.strahl(e.points, STRAHL_FARBE[e.weapon] ?? 0xffffff); break;
       case 'explosion': this.explosion(e.points); break;
       case 'wirbel': this.wirbel(e.points); break;
+      case 'feuerregen': this.feuerregen(e.points); break;
     }
   }
 
@@ -104,6 +105,45 @@ export class WeaponEffects {
     ball.position.set(p[0], p[1], p[2]);
     const r = p[3] ?? 3;
     this.add(ball, 0.4, (k) => { ball.scale.setScalar(0.3 + r * k); mat.opacity = 0.8 * (1 - k); });
+  }
+
+  /**
+   * Feuerregen (F2): über jedem Zombie (Punkte x,z …) fällt Glut vom Himmel, unten schlägt eine Flamme hoch.
+   * Wenige gemeinsame Geometrien, ein Material je Teil, nach 1,6 s alles freigegeben.
+   */
+  private feuerregen(p: number[]) {
+    const g = new THREE.Group();
+    g.name = 'effekt_feuerregen';
+    const glutGeo = new THREE.BoxGeometry(0.16, 0.9, 0.16);
+    const flamGeo = new THREE.ConeGeometry(0.55, 2.2, 8, 1, true).translate(0, 1.1, 0);
+    const glutMat = new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const flamMat = new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const embers: { m: THREE.Mesh; delay: number }[] = [];
+    const flames: THREE.Mesh[] = [];
+    for (let i = 0; i + 1 < p.length; i += 2) {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(glutGeo, glutMat);
+        m.position.set(p[i] + (Math.random() - 0.5) * 0.8, 18, p[i + 1] + (Math.random() - 0.5) * 0.8);
+        embers.push({ m, delay: Math.random() * 0.15 });
+        g.add(m);
+      }
+      const f = new THREE.Mesh(flamGeo, flamMat);
+      f.position.set(p[i], 0, p[i + 1]);
+      f.scale.setScalar(0.01);
+      flames.push(f);
+      g.add(f);
+    }
+    this.add(g, 1.6, (k) => {
+      const t = k * 1.6;
+      for (const e of embers) {
+        const u = Math.min(1, Math.max(0, (t - e.delay) / 0.45)); // 0,45 s Fall
+        e.m.position.y = 18 - 17 * u * u;
+        e.m.visible = u < 1;
+      }
+      const fk = Math.max(0, (t - 0.45) / 1.15); // Flamme danach
+      for (const f of flames) f.scale.set(1, 0.3 + fk * (1 - fk) * 3, 1);
+      flamMat.opacity = fk > 0 ? 0.75 * (1 - fk) : 0;
+    });
   }
 
   /** Dunkle, drehende Scheibe mit leuchtendem Kern, 3 s. */

@@ -4,6 +4,27 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 09.12.2026 (Nacht) – Claude
+
+**Erledigt (Paket 1 „Fehler und Kampf“ aus `docs/superpowers/specs/2026-12-08-zombie-ausbau-design.md`, ohne 1.6 Geräusche):**
+
+- F1 Kopfschüsse: Nachgestellt mit laufendem/angreifendem Zombie – ein Strahl auf die Kopfmitte trifft immer den Kopf. Ursache waren die Werte (Wespe, Hornisse, Funke brauchten rechnerisch 3–4 Kopfschüsse in Runde 1). Neue Werte + Absicherung: Trifft ein Strahl Arm und Kopf desselben Zombies, zählt der Kopf.
+- Trefferzonen Kopf ×2,5 / Brust ×1,2 / Bauch ×1,0 / Arm ×0,6 / Bein ×0,5 (Rumpf nach Trefferhöhe geteilt). Weste schützt Brust und Bauch.
+- Alle 22 Waffen neu nach Zielkurve (`KILL_TARGETS` in `src/logic/weapons.ts`, Test `tests/logic/weapon-curve.test.ts`); Reichweiten-Abfall je Klasse; Wachhund P8 mit unendlicher Reserve (∞, im Netz als 0xFFFF).
+- F2 Drops mit Lichtsäule, lauterem Ton, großer Meldung; Feuerregen mit fallender Glut + Flammen, Zombies verbrennen in ≈ 1 s.
+- F3 Schwerkraft-Kanone: Ursache 1,5 s Schusspause (40/min) → 100/min.
+- F4 Bunny-Hopping: Leertaste halten springt nach jeder Landung, Schwung bleibt, nie über Sprinttempo.
+- Nahkampf: Ausfallschritt, Treffer-Ereignis (Ton, Marker beim Gast). Hunde 5,5 m/s, Biss 15, alle 1,0 s.
+- AGENTS.md: alte Regeln wiederhergestellt + Rückfrage-Regel (PR #5), doppelte `deploys.yml` entfernt.
+
+**Halb fertig:** 1.6 Zombie-Geräusche (wartet auf Timos Sound-Ordner `G:\Eigener shooter, dateien`; Laptop + Desktop-App nötig). Schlachtermesser an der Wand kommt mit Paket 2 (Wandkäufe).
+
+**Nächster Schritt:** Timo testet Paket 1; danach Paket 2 (HUD und Kaufen).
+
+**Offene Fragen an Timo:** Fühlen sich die Waffen jetzt unterschiedlich genug an? Passt das Hunde-Tempo?
+
+---
+
 ## 06.12.2026 (Mittag) – Claude
 
 **Erledigt:** Automatischer Ablauf eingerichtet. Ab jetzt arbeiten Claude und Gemini nur noch über Pull Requests

@@ -25,7 +25,8 @@ export const ATTACK = {
 } as const;
 export const MAX_ZOMBIES = 24;
 /** Mutanten-Hund [C]. */
-export const DOG = { bite: 25, range: 1.1, cooldownSec: 0.8 } as const;
+/** Hund [C]; 08.12.: langsamer und schwächer (Biss 25 → 15, Abstand 0,8 → 1,0 s). */
+export const DOG = { bite: 15, range: 1.1, cooldownSec: 1.0 } as const;
 export type AttackKind = 'schlag' | 'tritt' | 'brettHieb' | 'biss';
 /** Boss „Schlackenriese“ [C]. */
 export const BOSS = {

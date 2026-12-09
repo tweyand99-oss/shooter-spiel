@@ -4,7 +4,8 @@ import type { ZombieKind } from '../logic/zombie-types';
 
 /** Trefferbare Körperteile (Menschen-Zombies, Boss). Hunde nutzen dieselben Namen für ihre Teile. */
 export type ZombiePart = 'kopf' | 'koerper' | 'arm_l' | 'arm_r' | 'bein_l' | 'bein_r';
-export const PART_ZONE: Record<ZombiePart, HitZone> = { kopf: 'kopf', koerper: 'koerper', arm_l: 'glied', arm_r: 'glied', bein_l: 'glied', bein_r: 'glied' };
+/** Rumpf: die Zone (Brust/Bauch) ergibt sich erst aus der Trefferhöhe, siehe `torsoZone`. */
+export const PART_ZONE: Record<ZombiePart, HitZone> = { kopf: 'kopf', koerper: 'koerper', arm_l: 'arm', arm_r: 'arm', bein_l: 'bein', bein_r: 'bein' };
 export type Limb = 'arm_l' | 'arm_r' | 'bein_l' | 'bein_r';
 
 /** Was die Spiellogik von der Darstellung eines Zombies sieht. */
@@ -149,7 +150,7 @@ function buildDog(id: number): ZombieVisual {
     const pivot = new THREE.Group();
     pivot.name = name;
     pivot.position.set(x, 0.45, z);
-    const leg = proxy('hund_bein', COLOR.hund, { zombieId: id, zone: 'glied', part: name });
+    const leg = proxy('hund_bein', COLOR.hund, { zombieId: id, zone: 'bein', part: name });
     leg.position.set(0, -0.2, 0);
     pivot.add(leg);
     root.add(pivot);

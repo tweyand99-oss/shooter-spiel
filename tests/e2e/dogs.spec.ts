@@ -40,7 +40,7 @@ test('ein Hund aus 10 m erreicht den Spieler in unter 3 s', async ({ page }) => 
   expect(steps).toBeLessThan(180);
 });
 
-test('Hundebiss: 25 Schaden', async ({ page }) => {
+test('Hundebiss: 15 Schaden', async ({ page }) => {
   const lost = await page.evaluate(() => {
     const g = (window as Any).__game.game;
     const p = g.local.player.position;
@@ -51,5 +51,5 @@ test('Hundebiss: 25 Schaden', async ({ page }) => {
     (window as Any).__step(10);
     return { dmg: out[0], lost: before - g.local.player.health };
   });
-  expect(lost.dmg).toBe(25);
+  expect(lost.dmg).toBe(15);
 });

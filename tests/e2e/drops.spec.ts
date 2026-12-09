@@ -52,10 +52,15 @@ test('Doppelte Punkte: 30 s, Kill zählt doppelt, HUD zeigt Restzeit', async ({ 
   expect(r.hud).toBeLessThanOrEqual(30);
 });
 
-test('Feuerregen: alle Zombies tot, nur +400 für den Aufheber', async ({ page }) => {
+test('Feuerregen (F2): Glut-Effekt, Zombies verbrennen in ≈ 1 s, nur +400 für den Aufheber', async ({ page }) => {
+  await page.evaluate(() => { const w = window as Any; w.__fx = []; w.__game.game.onEvent((e: Any) => { if (e.kind === 'effekt') w.__fx.push(e.type); }); });
   const r = await pickup(page, 'feuerregen', `for (let i = 0; i < 3; i++) g.zombies.debugSpawn(-14 + i, 3, 500, 'gehen').frozen = true;`);
+  const aliveNow = await page.evaluate(() => (window as Any).__game.game.zombies.list.filter((z: Any) => z.state !== 'tot').length);
+  expect(aliveNow).toBe(3); // brennen noch sichtbar
+  await page.evaluate(() => (window as Any).__step(75));
   const alive = await page.evaluate(() => (window as Any).__game.game.zombies.list.filter((z: Any) => z.state !== 'tot').length);
   expect(alive).toBe(0);
+  expect(await page.evaluate(() => (window as Any).__fx)).toContain('feuerregen');
   expect(r.gained).toBe(400);
 });
 

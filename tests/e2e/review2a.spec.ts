@@ -42,12 +42,12 @@ test('Prüfung 2a #4: Hunde und Boss lassen sich nicht zum Kriechen schießen', 
     const g = (window as Any).__game.game;
     const d = g.zombies.spawn({ x: -14, y: 0, z: 3 }, 1000, 'gehen', undefined, undefined, 'hund');
     const b = g.spawnBoss({ x: -16, y: 0, z: -3 });
-    for (let i = 0; i < 5; i++) g.zombies.hit(d, 'glied', 100, 0, 'bein_l');
-    g.zombies.hit(b, 'glied', b.maxHp * 0.5, 0, 'bein_r');
+    for (let i = 0; i < 5; i++) g.zombies.hit(d, 'bein', 100, 0, 'bein_l');
+    g.zombies.hit(b, 'bein', b.maxHp * 0.5, 0, 'bein_r');
     return { dog: d.crawling, boss: b.crawling, dogSpeed: d.speed, bossSpeed: b.speed };
   });
   expect(r.dog).toBe(false);
   expect(r.boss).toBe(false);
-  expect(r.dogSpeed).toBeCloseTo(6.5);
+  expect(r.dogSpeed).toBeCloseTo(5.5);
   expect(r.bossSpeed).toBeCloseTo(2.6);
 });

@@ -3,6 +3,9 @@ import { WEAPON_IDS, type WeaponId } from './weapons';
 
 type V3 = [number, number, number];
 
+/** Kennwert für unendliche Reserve (Standardpistole) im u16-Feld. */
+export const RESERVE_INFINITE = 0xffff;
+
 export interface SnapPlayer {
   p: V3;
   yaw: number;
@@ -103,7 +106,7 @@ export function encode(m: NetMsg): ArrayBuffer {
         w.f32(p.p[0]); w.f32(p.p[1]); w.f32(p.p[2]); w.f32(p.yaw); w.f32(p.pitch); w.f32(p.hp); w.u8(p.crouched ? 1 : 0);
         w.u8(p.weapons[0] !== undefined ? WEAPON_IDS.indexOf(p.weapons[0]) : NO_WEAPON);
         w.u8(p.weapons[1] !== undefined ? WEAPON_IDS.indexOf(p.weapons[1]) : NO_WEAPON);
-        w.u8(p.held); w.u16(p.ammo); w.u16(p.reserve);
+        w.u8(p.held); w.u16(p.ammo); w.u16(p.reserve === Infinity ? RESERVE_INFINITE : Math.min(p.reserve, RESERVE_INFINITE - 1));
       }
       w.u8(m.zombies.length);
       for (const z of m.zombies) { w.u16(z.id); w.f32(z.p[0]); w.f32(z.p[1]); w.f32(z.p[2]); w.u8(z.s); w.f32(z.hp); w.u8(z.k); w.u8(z.a); }
@@ -140,7 +143,7 @@ export function decode(b: ArrayBuffer): NetMsg {
         const yaw = r.f32(), pitch = r.f32(), hp = r.f32(), crouched = r.u8() === 1;
         const w0 = r.u8(), w1 = r.u8();
         const weapons = [w0, w1].filter((x) => x !== NO_WEAPON).map((x) => WEAPON_IDS[x]);
-        players.push({ p, yaw, pitch, hp, crouched, weapons, held: r.u8(), ammo: r.u16(), reserve: r.u16() });
+        players.push({ p, yaw, pitch, hp, crouched, weapons, held: r.u8(), ammo: r.u16(), reserve: ((v) => (v === RESERVE_INFINITE ? Infinity : v))(r.u16()) });
       }
       const zombies: SnapZombie[] = [];
       for (let n = r.u8(), i = 0; i < n; i++) {
