@@ -239,7 +239,6 @@ export class GameAudio {
     this.burst(2.0, 500, 1, 0.15, 'lowpass');
   }
 
-  /** Stampfer: dumpfes Dröhnen. */
   /** Feuerregen: Rauschen von oben, dann dumpfes Fauchen. */
   fireRain() {
     this.tone(900, 0.5, 0.08, 'sine', 200);
@@ -248,6 +247,7 @@ export class GameAudio {
     this.tone(70, 1.0, 0.25, 'sine', 40, 0.45);
   }
 
+  /** Stampfer: dumpfes Dröhnen. */
   stomp() {
     this.tone(55, 0.9, 0.4, 'sine', 28);
     this.burst(0.6, 180, 0.7, 0.4, 'lowpass');

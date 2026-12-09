@@ -29,6 +29,7 @@ export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
 /** Feuerregen: so lange brennen die Zombies, bis sie umfallen (nach der fallenden Glut). */
 const FIRE_RAIN_BURN_SEC = 0.9;
+const TMP_LOCAL = new THREE.Vector3();
 const INTERACT_RANGE = 1.9;
 
 export type GameEvent =
@@ -472,7 +473,7 @@ export class Game {
     this.camRay.set(this.camera.position, fwd);
     this.camRay.far = 100;
     // nur Treffer vor dem Auge zählen (Dinge zwischen Kamera und Figur würden den Schuss nach hinten lenken)
-    const first = this.camRay.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
+    const first = this.camRay.intersectObjects(this.rayTargets(), false)
       .find((h) => h.point.clone().sub(eye).dot(fwd) > 0.3);
     this.aimPoint = first ? first.point.clone() : this.camera.position.clone().addScaledVector(fwd, 100);
   }
@@ -833,13 +834,13 @@ export class Game {
     this.raycaster.far = 120;
     const found: { z: Zombie; zone: HitZone; part: ZombiePart; dist: number }[] = [];
     let firstPoint: THREE.Vector3 | null = null;
-    for (const hit of this.raycaster.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)) {
+    for (const hit of this.raycaster.intersectObjects(this.rayTargets(), false)) {
       const ud = hit.object.userData as { zombieId?: number; zone?: HitZone; part?: ZombiePart; vis?: string };
       if (ud.zombieId === undefined) break; // Wand
       const z = this.zombies.list.find((q) => q.id === ud.zombieId);
       if (!z || z.state === 'tot') continue;
       let zone = ud.zone!;
-      if (ud.vis === 'koerper') zone = hit.object.worldToLocal(hit.point.clone()).y >= 0 ? 'brust' : 'bauch';
+      if (ud.vis === 'koerper') zone = hit.object.worldToLocal(TMP_LOCAL.copy(hit.point)).y >= 0 ? 'brust' : 'bauch';
       const known = found.find((f) => f.z === z);
       if (known) {
         if (betterZone(known.zone, zone) !== known.zone) { known.zone = zone; known.part = ud.part!; }
@@ -852,6 +853,23 @@ export class Game {
     for (const f of found) add(f.z, computeDamage(damage, f.zone, cls ? falloffFactor(cls, f.dist) : 1), f.zone, f.part);
     if (firstPoint && s.index === this.localIndex) this.bloodBehind(firstPoint, d);
   }
+
+  /**
+   * Zombies + Wände für Strahlen; das Feld wird nur neu gebaut, wenn sich die Zahl der Zombie-Teile geändert hat
+   * (Schrot ruft traceShot bis zu 10× pro Schuss – keine neuen Felder pro Kugel).
+   */
+  private rayTargets(): THREE.Object3D[] {
+    const n = this.zombies.hitMeshes.length + this.worldMeshes.length;
+    if (!this.rayTargetCache || this.rayTargetCacheN !== n || this.rayTargetCacheFrame !== this.now) {
+      this.rayTargetCache = [...this.zombies.hitMeshes, ...this.worldMeshes];
+      this.rayTargetCacheN = n;
+      this.rayTargetCacheFrame = this.now;
+    }
+    return this.rayTargetCache;
+  }
+  private rayTargetCache: THREE.Object3D[] | null = null;
+  private rayTargetCacheN = -1;
+  private rayTargetCacheFrame = -1;
 
   private bloodBehind(point: THREE.Vector3, d: Vec3) {
     this.raycaster.set(point, new THREE.Vector3(d.x, d.y, d.z));
@@ -871,7 +889,7 @@ export class Game {
   private impactPoint(origin: THREE.Vector3, d: Vec3): THREE.Vector3 {
     this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
     this.raycaster.far = 120;
-    const hit = this.raycaster.intersectObjects([...this.zombies.hitMeshes, ...this.worldMeshes], false)
+    const hit = this.raycaster.intersectObjects(this.rayTargets(), false)
       .find((h) => { const id = h.object.userData.zombieId; return id === undefined || this.zombies.list.some((z) => z.id === id && z.state !== 'tot'); });
     if (hit) return hit.point.clone();
     // Boden (Ebene y = 0)
