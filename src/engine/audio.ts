@@ -240,6 +240,14 @@ export class GameAudio {
   }
 
   /** Stampfer: dumpfes Dröhnen. */
+  /** Feuerregen: Rauschen von oben, dann dumpfes Fauchen. */
+  fireRain() {
+    this.tone(900, 0.5, 0.08, 'sine', 200);
+    this.burst(0.5, 3000, 0.6, 0.15, 'highpass');
+    this.burst(1.2, 400, 0.8, 0.35, 'lowpass', 0, 0.45);
+    this.tone(70, 1.0, 0.25, 'sine', 40, 0.45);
+  }
+
   stomp() {
     this.tone(55, 0.9, 0.4, 'sine', 28);
     this.burst(0.6, 180, 0.7, 0.4, 'lowpass');
@@ -253,7 +261,7 @@ export class GameAudio {
 
   /** Drop erscheint (leises Funkeln) oder wird genommen (Fanfare). */
   drop(action: 'neu' | 'weg' | 'genommen') {
-    if (action === 'neu') { this.tone(1320, 0.12, 0.08, 'sine'); this.tone(1760, 0.16, 0.06, 'sine', undefined, 0.08); }
+    if (action === 'neu') { this.tone(1320, 0.18, 0.16, 'sine'); this.tone(1760, 0.22, 0.13, 'sine', undefined, 0.09); this.tone(2200, 0.3, 0.1, 'sine', undefined, 0.18); }
     if (action === 'genommen') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 0.12, 'triangle', undefined, i * 0.07));
   }
 
@@ -273,6 +281,7 @@ export class GameAudio {
       case 'panzer': this.armorBreak(); break;
       case 'nachladen': if (e.player === localIndex) this.reload(); break;
       case 'drop': this.drop(e.action); break;
+      case 'effekt': if (e.type === 'feuerregen') this.fireRain(); break;
     }
   }
 }

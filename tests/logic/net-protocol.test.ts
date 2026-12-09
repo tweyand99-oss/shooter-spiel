@@ -6,7 +6,7 @@ const input: NetMsg = { t: 'input', seq: 77, move: [0.5, -1], look: [1.25, -0.5]
 const snap: NetMsg = {
   t: 'snap', tick: 1234, round: 7, roundPause: false, gameOver: false,
   players: [
-    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg'], held: 1, ammo: 17, reserve: 120 },
+    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg'], held: 0, ammo: 7, reserve: Infinity },
     { p: [-2, 0.5, 4], yaw: 3, pitch: 0, hp: 100, crouched: true, weapons: ['lavawerfer', 'blitzspule'], held: 0, ammo: 6, reserve: 30 },
   ],
   zombies: [{ id: 3, p: [10.5, 0, -2], s: 4, hp: 150, k: 4, a: 3 }, { id: 9, p: [-1, 0, 0.25], s: 1, hp: 32.5, k: 7, a: 0 }],

@@ -24,7 +24,7 @@ export const ZOMBIE_STATS: Record<ZombieKind, ZombieKindStats> = {
   brocken: { hpFactor: 2, speedFactor: 0.75, minRound: 5, weight: 0.08, label: 'Fetter Brocken' },
   lava: { hpFactor: 1.2, speedFactor: 1, minRound: 6, weight: 0.08, label: 'Lava-Zombie' },
   gepanzert: { hpFactor: 1, speedFactor: 0.9, minRound: 7, weight: 0.07, label: 'Gepanzerter' },
-  hund: { hpFactor: 0.4, speedFactor: 0, fixedSpeed: 6.5, minRound: Infinity, weight: 0, label: 'Mutanten-Hund' },
+  hund: { hpFactor: 0.4, speedFactor: 0, fixedSpeed: 5.5, minRound: Infinity, weight: 0, label: 'Mutanten-Hund' },
   boss: { hpFactor: 25, speedFactor: 0, fixedSpeed: 2.6, minRound: 10, weight: 0, label: 'Schlackenriese' },
 };
 

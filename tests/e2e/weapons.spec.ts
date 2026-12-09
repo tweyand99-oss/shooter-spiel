@@ -259,3 +259,53 @@ test('Prüfung Waffen (minor): Explosion wirkt nicht durch die Mauer', async ({ 
   });
   expect(r).toBe(100);
 });
+
+/** Zombie seitlich drehen, Arm senkrecht hoch: von der Seite liegt der Arm vor dem Kopf. */
+async function zielKopf(page: import('@playwright/test').Page, opts: { armHoch: boolean; zielY: 'kopf' | 'brust' | 'bauch' }) {
+  return page.evaluate((o) => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player;
+    const z = w.__z(p.position.x - 3, p.position.z, 1e6);
+    w.__step(1);
+    z.mesh.rotation.y = Math.PI; // lokale −X-Seite zeigt zum Spieler
+    if (o.armHoch) z.visual.limbs.arm_l.rotation.set(-Math.PI, 0, 0);
+    g.sceneRef.updateMatrixWorld();
+    const ziel = o.zielY === 'kopf' ? z.headPos() : { x: z.position.x, y: z.position.y + (o.zielY === 'brust' ? 1.35 : 0.95), z: z.position.z };
+    const eye = p.eye({ x: 0, y: 0, z: 0 });
+    const dx = ziel.x - eye.x, dz = ziel.z - eye.z;
+    const hp0 = z.hp;
+    w.__fire('pistole', Math.atan2(-dx, -dz), Math.atan2(ziel.y - eye.y, Math.hypot(dx, dz)));
+    const lost = hp0 - z.hp;
+    g.zombies.hit(z, 'koerper', 1e12, -1); // weg für den nächsten Aufruf
+    w.__step(1);
+    return lost;
+  }, opts);
+}
+
+test('F1: Arm vor dem Gesicht – Schuss auf den Kopf zählt als Kopftreffer (80 × 2,5)', async ({ page }) => {
+  expect(await zielKopf(page, { armHoch: true, zielY: 'kopf' })).toBe(200);
+});
+
+test('Rumpf geteilt: Brust ×1,2, Bauch ×1,0', async ({ page }) => {
+  expect(await zielKopf(page, { armHoch: false, zielY: 'brust' })).toBe(96);
+  expect(await zielKopf(page, { armHoch: false, zielY: 'bauch' })).toBe(80);
+});
+
+test('Standardpistole tötet in Runde 1 mit einem Kopfschuss, Reserve unendlich', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const w = window as Any;
+    const g = w.__game.game;
+    const p = g.local.player;
+    const z = w.__z(p.position.x - 4, p.position.z, 150);
+    w.__step(1);
+    g.sceneRef.updateMatrixWorld();
+    const h = z.headPos();
+    const eye = p.eye({ x: 0, y: 0, z: 0 });
+    const dx = h.x - eye.x, dz = h.z - eye.z;
+    w.__fire('pistole', Math.atan2(-dx, -dz), Math.atan2(h.y - eye.y, Math.hypot(dx, dz)));
+    return { state: z.state, reserve: g.local.weapons[g.local.held].reserve };
+  });
+  expect(r.state).toBe('tot');
+  expect(r.reserve).toBe(Infinity);
+});

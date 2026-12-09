@@ -1,0 +1,40 @@
+import { test, expect } from 'vitest';
+import { WEAPONS, WEAPON_IDS, CLASS_MAIN, KILL_TARGETS, KILL_TARGET_ROUNDS, headshotsToKill, falloffFactor, betterZone, computeDamage } from '../../src/logic/weapons';
+import { zombieHealth } from '../../src/logic/rounds';
+
+// Strahler und Wirbel haben keine „Schüsse bis Kill“ (Dauerschaden bzw. Sog) – nicht in der Kurve.
+const CURVE_WEAPONS = WEAPON_IDS.filter((id) => WEAPONS[id].mode !== 'kegel' && WEAPONS[id].mode !== 'wirbel');
+
+test.each(CURVE_WEAPONS)('Zielkurve: %s', (id) => {
+  const st = WEAPONS[id];
+  const tol = CLASS_MAIN[st.class] === id ? 1 : 2;
+  KILL_TARGET_ROUNDS.forEach((round, i) => {
+    const [min, max] = KILL_TARGETS[st.class][i];
+    const n = headshotsToKill(id, zombieHealth(round));
+    expect(n, `${id} Runde ${round}: ${n} (Ziel ${min}–${max} ±${tol})`).toBeGreaterThanOrEqual(Math.max(1, min - tol));
+    expect(n, `${id} Runde ${round}: ${n} (Ziel ${min}–${max} ±${tol})`).toBeLessThanOrEqual(max + tol);
+  });
+});
+
+test('F1: in Runde 1 reichen mit jeder Kurvenwaffe höchstens 2 Kopfschüsse', () => {
+  for (const id of CURVE_WEAPONS) expect(headshotsToKill(id, zombieHealth(1)), id).toBeLessThanOrEqual(2);
+});
+
+test('Trefferzonen nach Design', () => {
+  expect(computeDamage(100, 'kopf')).toBe(250);
+  expect(computeDamage(100, 'brust')).toBe(120);
+  expect(computeDamage(100, 'bauch')).toBe(100);
+  expect(computeDamage(100, 'arm')).toBe(60);
+  expect(computeDamage(100, 'bein')).toBe(50);
+  expect(betterZone('arm', 'kopf')).toBe('kopf');
+  expect(betterZone('brust', 'bein')).toBe('brust');
+});
+
+test('Reichweite: voll bis R1, linear bis Mindestanteil, Scharfschütze ohne Abfall', () => {
+  expect(falloffFactor('pistole', 10)).toBe(1);
+  expect(falloffFactor('pistole', 25)).toBeCloseTo(0.8);
+  expect(falloffFactor('pistole', 80)).toBe(0.6);
+  expect(falloffFactor('schrot', 18)).toBe(0.25);
+  expect(falloffFactor('scharf', 200)).toBe(1);
+  expect(falloffFactor('wunder', 200)).toBe(1);
+});

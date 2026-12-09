@@ -66,5 +66,5 @@ test('Schießen trifft per Raycast den Kopf und gibt Punkte', async ({ page }) =
     return { alive: g.zombies.list.filter((z) => z.hp > 0).length, points: g.local.wallet.points };
   });
   expect(res.alive).toBe(0);
-  expect(res.points).toBe(500 + 10 + 100); // Treffer + Kopfschuss-Kill
+  expect(res.points).toBe(500 + 100); // Kopfschuss-Kill (Runde 1: ein Kopfschuss reicht)
 });

@@ -96,14 +96,16 @@ export class Player {
       }
     }
 
-    // Springen (aus der Hocke: erst aufstehen)
-    if (input.pressed('springen') && this.grounded) {
+    // Springen (aus der Hocke: erst aufstehen). F4: gehaltene Taste springt nach jeder Landung sofort wieder.
+    let jumpedNow = false;
+    if (this.grounded && (input.pressed('springen') || (input.isDown('springen') && !this.crouched))) {
       if (this.crouched && !this.sliding) {
         this.setCrouched(false);
       } else {
         this.sliding = false;
         this.setCrouched(false);
         this.vel.y = Math.sqrt(2 * GRAVITY * MOVE.jumpHeight);
+        jumpedNow = true;
       }
     }
 
@@ -116,9 +118,12 @@ export class Player {
       this.vel.z = this.slideDir.z * speed;
       if (this.slideLeft <= 0) this.sliding = false; // bleibt danach geduckt
     } else {
-      const speed = this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk;
+      let speed: number = this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk;
+      // In der Luft (und im Absprung-Bild) bleibt der Schwung erhalten, aber nie über Sprinttempo.
+      const air = !this.grounded || jumpedNow;
+      if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint));
       const tx = wx * speed, tz = wz * speed;
-      const accel = (this.grounded ? MOVE.groundAccel : MOVE.airAccel) * dt;
+      const accel = (air ? MOVE.airAccel : MOVE.groundAccel) * dt;
       const dx = tx - this.vel.x, dz = tz - this.vel.z;
       const d = Math.hypot(dx, dz);
       if (d <= accel) { this.vel.x = tx; this.vel.z = tz; }

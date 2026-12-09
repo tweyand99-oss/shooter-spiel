@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { WEAPONS, WEAPON_IDS, WEAPON_NAMES, WeaponState, computeDamage, spreadDirections, isWonder } from '../../src/logic/weapons';
 
 test('Werte laut Plan', () => {
-  expect(WEAPONS.pistole).toMatchObject({ damage: 40, pellets: 1, rpm: 300, mag: 8, reserve: 64, reloadSec: 1.4, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false });
+  expect(WEAPONS.pistole).toMatchObject({ damage: 80, pellets: 1, rpm: 400, mag: 8, reloadSec: 1.6, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false, infinite: true });
   expect(WEAPONS.schrotflinte.pellets).toBe(8);
   expect(WEAPONS.smg.tier).toBe(2);
 });
@@ -20,28 +20,49 @@ test('Feuerrate: Pistole schießt in 0,1 s höchstens einmal', () => {
   expect(w.tryFire(0)).toBe(true);
   expect(w.tryFire(0.05)).toBe(false);
   expect(w.tryFire(0.1)).toBe(false);
-  expect(w.tryFire(0.2)).toBe(true);
+  expect(w.tryFire(0.15)).toBe(true);
 });
 
 test('Nachladen füllt erst nach reloadSec aus der Reserve', () => {
-  const w = new WeaponState('pistole');
+  const w = new WeaponState('smg');
   for (let i = 0; i < 5; i++) w.tryFire(i);
-  expect(w.ammo).toBe(3);
+  expect(w.ammo).toBe(25);
   w.startReload(10);
-  w.update(10 + 1.3);
-  expect(w.ammo).toBe(3);
-  expect(w.tryFire(11.35)).toBe(false); // während des Nachladens kein Schuss
-  w.update(10 + 1.4);
-  expect(w.ammo).toBe(8);
-  expect(w.reserve).toBe(64 - 5);
+  w.update(10 + 1.9);
+  expect(w.ammo).toBe(25);
+  expect(w.tryFire(11.95)).toBe(false); // während des Nachladens kein Schuss
+  w.update(10 + 2.0);
+  expect(w.ammo).toBe(30);
+  expect(w.reserve).toBe(120 - 5);
 });
 
-test('Nachladen mit knapper Reserve', () => {
+test('Standardpistole: unendliche Reserve, bleibt nach Nachladen und Auffüllen unendlich', () => {
   const w = new WeaponState('pistole');
-  w.reserve = 2;
+  expect(w.reserve).toBe(Infinity);
   for (let i = 0; i < 8; i++) w.tryFire(i);
   w.startReload(20);
   w.update(22);
+  expect(w.ammo).toBe(8);
+  expect(w.reserve).toBe(Infinity);
+  w.refill();
+  expect(w.reserve).toBe(Infinity);
+});
+
+test('F3: Schwerkraft-Kanone verschießt ihr Magazin ohne Nachladen', () => {
+  const w = new WeaponState('schwerkraft');
+  expect(w.tryFire(0)).toBe(true);
+  expect(w.tryFire(0.7)).toBe(true);
+  expect(w.tryFire(1.4)).toBe(true);
+  expect(w.reloading).toBe(false);
+  expect(w.ammo).toBe(0);
+});
+
+test('Nachladen mit knapper Reserve', () => {
+  const w = new WeaponState('revolver');
+  w.reserve = 2;
+  for (let i = 0; i < 6; i++) w.tryFire(i);
+  w.startReload(20);
+  w.update(23);
   expect(w.ammo).toBe(2);
   expect(w.reserve).toBe(0);
 });
@@ -62,13 +83,13 @@ test('refill füllt Magazin und Reserve', () => {
   w.reserve = 3;
   w.refill();
   expect(w.ammo).toBe(30);
-  expect(w.reserve).toBe(180);
+  expect(w.reserve).toBe(120);
 });
 
 test('Trefferzonen', () => {
-  expect(computeDamage(40, 'kopf')).toBe(80);
+  expect(computeDamage(40, 'kopf')).toBe(100);
   expect(computeDamage(40, 'koerper')).toBe(40);
-  expect(computeDamage(40, 'glied')).toBe(30);
+  expect(computeDamage(40, 'bein')).toBe(20);
 });
 
 test('Streuung bleibt innerhalb von spreadDeg, Schrot liefert 8 Richtungen', () => {

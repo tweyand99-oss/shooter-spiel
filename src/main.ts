@@ -107,7 +107,8 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
       const text = SPECIAL_MESSAGES[e.type];
       if (text) hud.special(text, e.type);
     }
-    if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.toast(e.name, 2);
+    // F2: Aufnahme groß in der Bildmitte melden (auch beim Gast)
+    if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.special(`${e.name}!`, 'drop', 2.5);
     if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
   });
   game = g;
