@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { WEAPONS, WEAPON_IDS, WEAPON_NAMES, WeaponState, computeDamage, spreadDirections, isWonder } from '../../src/logic/weapons';
 
 test('Werte laut Plan', () => {
-  expect(WEAPONS.pistole).toMatchObject({ damage: 40, headMul: 4, pellets: 1, rpm: 400, mag: 8, reloadSec: 1.6, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false, infinite: true });
+  expect(WEAPONS.pistole).toMatchObject({ damage: 40, headMul: 4, pellets: 1, rpm: 400, mag: 7, reloadSec: 2.46, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false, infinite: true });
   expect(WEAPONS.schrotflinte.pellets).toBe(8);
   expect(WEAPONS.smg.tier).toBe(2);
 });
@@ -10,7 +10,7 @@ test('Werte laut Plan', () => {
 test('leeres Magazin: tryFire gibt false', () => {
   const w = new WeaponState('pistole');
   let t = 0;
-  for (let i = 0; i < 8; i++) { expect(w.tryFire(t)).toBe(true); t += 1; }
+  for (let i = 0; i < 7; i++) { expect(w.tryFire(t)).toBe(true); t += 1; }
   expect(w.ammo).toBe(0);
   expect(w.tryFire(t)).toBe(false);
 });
@@ -28,10 +28,10 @@ test('Nachladen füllt erst nach reloadSec aus der Reserve', () => {
   for (let i = 0; i < 5; i++) w.tryFire(i);
   expect(w.ammo).toBe(25);
   w.startReload(10);
-  w.update(10 + 2.7);
+  w.update(10 + 2.3);
   expect(w.ammo).toBe(25);
-  expect(w.tryFire(12.75)).toBe(false); // während des Nachladens kein Schuss
-  w.update(10 + 2.8);
+  expect(w.tryFire(12.32)).toBe(false); // während des Nachladens kein Schuss
+  w.update(10 + 2.35);
   expect(w.ammo).toBe(30);
   expect(w.reserve).toBe(120 - 5);
 });
@@ -39,10 +39,10 @@ test('Nachladen füllt erst nach reloadSec aus der Reserve', () => {
 test('Standardpistole: unendliche Reserve, bleibt nach Nachladen und Auffüllen unendlich', () => {
   const w = new WeaponState('pistole');
   expect(w.reserve).toBe(Infinity);
-  for (let i = 0; i < 8; i++) w.tryFire(i);
+  for (let i = 0; i < 7; i++) w.tryFire(i);
   w.startReload(20);
-  w.update(22);
-  expect(w.ammo).toBe(8);
+  w.update(22.5); // 1911: 2,46 s
+  expect(w.ammo).toBe(7);
   expect(w.reserve).toBe(Infinity);
   w.refill();
   expect(w.reserve).toBe(Infinity);
@@ -137,8 +137,8 @@ test('Aufrüsten und Seltenheit wirken multiplikativ auf die wirksamen Werte', (
   w.upgrade = 3;
   w.rarity = 4;
   expect(w.stats.damage).toBe(45 * 8 * 4); // ×32 wie BO6 (Pack-a-Punch III × Legendär)
-  expect(w.stats.reloadSec).toBeCloseTo(2.8 * 0.85);
-  expect(w.stats.rpm).toBeCloseTo(732 * 1.15);
+  expect(w.stats.reloadSec).toBeCloseTo(2.346 * 0.85);
+  expect(w.stats.rpm).toBeCloseTo(923 * 1.15);
   expect(w.base.damage).toBe(45);
 });
 

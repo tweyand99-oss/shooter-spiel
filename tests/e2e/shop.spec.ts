@@ -47,7 +47,7 @@ test('Wandwaffe: Hinweis „E halten“, kurz drücken kauft nicht, halten kauft
   await page.waitForTimeout(100);
   await holdE(page);
   const r2 = await g(page, (game) => ({ pts: game.local.wallet.points, ammo: game.local.weapons[game.local.held].ammo })) as Any;
-  expect(r2).toEqual({ pts: 1250, ammo: 10 });
+  expect(r2).toEqual({ pts: 1250, ammo: 8 }); // Feldkarabiner = Warden 308: 8 Schuss
 });
 
 test('Kaufhinweis ausgegraut bei zu wenig Punkten, Kauf schlägt fehl', async ({ page }) => {
