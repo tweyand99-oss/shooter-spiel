@@ -29,6 +29,10 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Gemini-Review PR #18:** berechtigt und behoben: `aufbereiten.py` schreibt die TS-Liste ausdrücklich als UTF-8, prüft die Aufrufargumente und überspringt unerwartete ffmpeg-Zeilen. Unberechtigt: „TypeScript-Dateien fehlen“ – `zombie-voice.ts`, `zombie-voices.ts`, `zombie-sound-list.ts` und `tests/logic/zombie-voice.test.ts` sind in `main` (der Diff war für das Review wegen der 113 OGG-Dateien gekürzt).
+
+**Gemini-Review PR #17:** unberechtigt: „Waffenvergleich per Referenz beim Gast schlägt bei jedem Schnappschuss fehl“ – `applySnapshot` verwendet die vorhandenen `WeaponState`-Objekte weiter, die Referenz bleibt gleich.
+
 **Gemini-Review PR #15:** berechtigt und behoben: Faustschlag schleudert nie durch Wände (Strahl gegen die Welt begrenzt die Weite); der Gast wendet Perks nur bei Änderung der Perks oder Waffen neu an. Unberechtigt: `isSolo` aus der Zahl verbundener Spieler – gewollt, wer allein spielt (auch wenn der Mitspieler gegangen ist), bekommt die Allein-Regeln wie bei CoD; `soloRevivesBought` im Netz – gilt nur allein, dann gibt es keinen Gast; HUD-Perkliste je Bild – höchstens 9 kleine Objekte, das DOM wird nur bei Änderung angefasst; Puffergröße – der Schreibkopf wächst mit (Test mit 3 Waffen und Perks in `net-protocol.test.ts`).
 
 **Gemini-Review PR #16:** behoben: Boss wird vom Faustschlag nicht verlangsamt; senkrechter Schlag nutzt die Blickrichtung; Gast vergleicht Waffen ohne neue Zeichenketten je Schnappschuss. Hinweis: Der Rauchtest beim Veröffentlichen (`menu.spec.ts` Prüfschwerpunkt 4) schlug einmal zeitbedingt fehl und lief beim Neustart durch.

@@ -13,6 +13,8 @@ Schreibt public/assets/sounds/zombies/*.ogg und src/logic/zombie-sound-list.ts.
 """
 import json, os, subprocess, sys
 
+if len(sys.argv) < 3:
+    sys.exit('Nutzung: python3 aufbereiten.py <quellordner> <repo>')
 SRC, REPO = sys.argv[1], sys.argv[2]
 OUT = os.path.join(REPO, 'public/assets/sounds/zombies')
 os.makedirs(OUT, exist_ok=True)
@@ -103,8 +105,11 @@ def moan_parts():
     r = subprocess.run(['ffmpeg', '-hide_banner', '-i', p, '-af', 'silencedetect=n=-40dB:d=0.35', '-f', 'null', '-'], capture_output=True, text=True)
     starts, ends = [0.0], []
     for line in r.stderr.splitlines():
-        if 'silence_start' in line: ends.append(float(line.split('silence_start: ')[1]))
-        if 'silence_end' in line: starts.append(float(line.split('silence_end: ')[1].split(' ')[0]))
+        try:
+            if 'silence_start: ' in line: ends.append(float(line.split('silence_start: ')[1].split()[0]))
+            elif 'silence_end: ' in line: starts.append(float(line.split('silence_end: ')[1].split()[0]))
+        except (IndexError, ValueError):
+            pass  # unerwartete ffmpeg-Zeile überspringen
     parts = [(s, e) for s, e in zip(starts, ends + [9e9]) if e - s > 0.6]
     return parts
 
@@ -146,7 +151,8 @@ def main():
     ts = ('// Automatisch erzeugt von assets-quelle/sounds/aufbereiten.py – nicht von Hand ändern.\n'
           '/** Zombie-Geräusche je Art und Anlass (Dateien in public/assets/sounds/zombies/<name>.ogg). */\n'
           f'export const ZOMBIE_SOUND_FILES = {json.dumps(listing, indent=2, ensure_ascii=False)} as const;\n')
-    open(os.path.join(REPO, 'src/logic/zombie-sound-list.ts'), 'w').write(ts)
+    with open(os.path.join(REPO, 'src/logic/zombie-sound-list.ts'), 'w', encoding='utf-8') as f:
+        f.write(ts)
     total = sum(len(v) for c in listing.values() for v in c.values())
     print(f'{total} Dateien, {len(parts)} Stöhn-Stücke')
 
