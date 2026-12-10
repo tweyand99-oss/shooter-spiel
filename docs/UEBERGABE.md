@@ -29,6 +29,14 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Waffen realistisch abgeleitet (10.12., T: „wie im realen Leben, Scharfschütze stärker als Pistole, höhere Entfernung“; Antworten: nach Realität + BO6-Verhältnissen, Zielkurve anpassen, Scharf ohne Abfall / Schrot stark abfallend):**
+- Ankerpunkt Sturmgewehr = XM4 (59 / Kopf ×4,65, belegt). Alle anderen **geschätzt** nach Kaliber und Rolle: Kopf ×4 (Pistole, MP, LMG), ×4,65 (Gewehre), ×5 (Scharfschütze), ×2 je Schrotkugel.
+- Körperschaden: Pistole 40, Hornisse 35, Bulle .44 60; Wespe 45, Funke 40, Brummer 50; Ackermann 59, Hammerschlag (7,62 mm) 100, Feldkarabiner 95; Kettensäge (7,62 mm LMG) 90, Sturmglocke 75; Pumpe 8×45, Zwilling 10×40, Mähdrescher 8×35; Langer Atem 400 (Kopf 2000 = ein Kopfschuss bis Runde 15+), Habicht 200.
+- Neue Zielkurve je Klasse (`KILL_TARGETS`): Pistole schwach (Runde 15: 10–13 Kopfschüsse), MP 8–11, Gewehr 4–7, LMG 5–6, Schrot 3–4, Scharfschütze 1–2.
+- Reichweite: Pistole voll bis 12 m (min 50 % ab 30 m), MP 18/40 m, Gewehr und LMG voll bis 40 m (min 75/80 % ab 80 m), Schrot voll bis 6 m und ab 18 m nur 10 %, Scharfschütze ohne Abfall.
+- Handhabung geschätzt: Schrot 220 ms Zielen / 150 ms Sprint-zu-Schuss; Scharfschütze 420 / 250 ms, Tempo ×0,92 / ×0,94.
+- Spezial- und Wunderwaffen unverändert.
+
 **CoD-Vorlage Black Ops 6 (10.12., T: „alles nach CoD-Vorlage“; Antworten: BO6/7, Kopf je Waffe, Bewegung/Sprung/Zielen/Leben, ohne Quelle bisherigen Wert lassen):**
 - Seltenheit ×1 / 1,5 / 2 / 3 / 4 und Schlackepresse ×2 je Stufe (1/2/4/8) wie BO6 Zombies (game8: Rarity vs Pack-a-Punch) → höchstens ×32.
 - Kopf je Waffe (`headMul`): bisher nur das Sturmgewehr (XM4: Crit ×4,65, BO6-Zombies-Patch Season 1); Körperschaden auf 59 gesenkt, damit der Kopfschaden etwa gleich bleibt. Alle anderen Waffen: ×2,5, weil keine Crit-Werte gefunden wurden.

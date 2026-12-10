@@ -11,11 +11,11 @@ test('Anlegen dauert je Klasse (MP 210 ms), Loslassen geht genauso zurück', () 
   expect(stepAim(0, true, 0, 0.01)).toBe(1);
 });
 
-test('Sprint-zu-Schuss: MP 130 ms, Sturmgewehr 180 ms, Schrot ohne', () => {
+test('Sprint-zu-Schuss: MP 130 ms, Sturmgewehr 180 ms, Spezial ohne', () => {
   expect(sprintReady('mp', 0.12)).toBe(false);
   expect(sprintReady('mp', 0.13)).toBe(true);
   expect(sprintReady('gewehr', 0.15)).toBe(false);
-  expect(sprintReady('schrot', 0)).toBe(true);
+  expect(sprintReady('spezial', 0)).toBe(true);
 });
 
 test('LMG langsamer als Sturmgewehr langsamer als MP', () => {

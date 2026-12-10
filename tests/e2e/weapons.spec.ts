@@ -283,13 +283,13 @@ async function zielKopf(page: import('@playwright/test').Page, opts: { armHoch: 
   }, opts);
 }
 
-test('F1: Arm vor dem Gesicht – Schuss auf den Kopf zählt als Kopftreffer (80 × 2,5)', async ({ page }) => {
-  expect(await zielKopf(page, { armHoch: true, zielY: 'kopf' })).toBe(200);
+test('F1: Arm vor dem Gesicht – Schuss auf den Kopf zählt als Kopftreffer (40 × 4)', async ({ page }) => {
+  expect(await zielKopf(page, { armHoch: true, zielY: 'kopf' })).toBe(160);
 });
 
 test('Rumpf geteilt: Brust ×1,2, Bauch ×1,0', async ({ page }) => {
-  expect(await zielKopf(page, { armHoch: false, zielY: 'brust' })).toBe(96);
-  expect(await zielKopf(page, { armHoch: false, zielY: 'bauch' })).toBe(80);
+  expect(await zielKopf(page, { armHoch: false, zielY: 'brust' })).toBe(48);
+  expect(await zielKopf(page, { armHoch: false, zielY: 'bauch' })).toBe(40);
 });
 
 test('Standardpistole tötet in Runde 1 mit einem Kopfschuss, Reserve unendlich', async ({ page }) => {

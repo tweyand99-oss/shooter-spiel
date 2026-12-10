@@ -24,8 +24,9 @@ export const HANDLING: Record<WeaponClass, Handling> = {
   mp: { adsMs: 210, sprintToFireMs: 130, walk: 1, sprint: 1 },
   gewehr: { adsMs: 260, sprintToFireMs: 180, walk: 4.9 / 5.0, sprint: 6.5 / 6.6 },
   lmg: { adsMs: 310, sprintToFireMs: 0, walk: 4.5 / 5.0, sprint: 6.0 / 6.6 },
-  schrot: NONE,
-  scharf: NONE,
+  // geschätzt [T 10.12.: nach Realität ableiten]: Schrot wie MP, Scharfschütze schwer und langsam anzulegen
+  schrot: { adsMs: 220, sprintToFireMs: 150, walk: 1, sprint: 1 },
+  scharf: { adsMs: 420, sprintToFireMs: 250, walk: 0.92, sprint: 0.94 },
   spezial: NONE,
   wunder: NONE,
 };

@@ -45,7 +45,7 @@ test('Stahlhaut 2.500 → 250 Leben; nächster Perk 1.000 teurer; Symbole im HUD
   expect(await page.evaluate(() => (window as Any).__game.game.hud().prompt)).toContain('– 3000');
   await buy(page, 'doppelschlag');
   const r = await page.evaluate(() => { const w = (window as Any).__game.game.local.weapons[0]; return { dmg: w.stats.damage, base: w.base.damage }; });
-  expect(r).toEqual({ dmg: 120, base: 80 }); // ×1,5
+  expect(r).toEqual({ dmg: 60, base: 40 }); // ×1,5
   await expect(page.locator('.hud-perks i')).toHaveCount(2);
 });
 
@@ -118,5 +118,5 @@ test('Faustschlag: Nahkampf ×3 und Zombie fliegt weg; Kopfjäger +25 % Kopfscha
   });
   expect(r.melee.lost).toBe(450);
   expect(r.melee.moved).toBeGreaterThan(1.5);
-  expect(r.head).toBe(250); // 80 × 2,5 × 1,25
+  expect(r.head).toBe(200); // 40 × 4 × 1,25
 });
