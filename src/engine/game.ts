@@ -816,7 +816,8 @@ export class Game {
     }
     for (const m of cache.values()) m.visible = m === model;
   }
-  private readonly boxModels: Map<WeaponId, THREE.Object3D>[] = [new Map(), new Map()];
+  /** Je Spieler (höchstens 2, AGENTS.md) gebaute Kistenmodelle; leben so lange wie die Kiste. */
+  private readonly boxModels: Map<WeaponId, THREE.Object3D>[] = this.boxStates.map(() => new Map());
 
   /** Waffe in die Hand geben (wie aus der Kiste genommen). */
   giveWeapon(slot: number, id: WeaponId) {
@@ -1483,21 +1484,21 @@ export class Game {
     const p = s.player.position;
     const input = this.inputOf(s);
     // Waffenkiste: jeder Spieler hat seine eigene Ziehung (Koop gleichzeitig möglich)
-    if (this.nearBox(p) && (this.boxMoving || this.boxStates[s.index].phase === 'dreht')) return; // nichts dahinter auslösen
-    if (this.nearBox(p) && input.pressed('benutzen')) {
+    // An der Kiste fängt die Kiste die Taste immer ab (auch ohne genug Punkte, beim Drehen oder Umzug) –
+    // sonst würde eine Tür oder Kaufstelle dahinter ausgelöst.
+    if (this.nearBox(p)) {
       const b = this.boxStates[s.index];
+      if (!input.pressed('benutzen') || this.boxMoving) return;
       if (b.phase === 'bereit' && s.wallet.trySpend(this.box.cost)) {
         b.phase = 'dreht'; b.timer = BOX_SPIN_SEC; b.owner = s.index; b.weapon = null;
         this.emit({ kind: 'kauf', player: s.index, what: 'kiste' });
         this.emit({ kind: 'kiste', state: 'dreht', spot: this.box.spotIndex, owner: s.index });
-        return;
-      }
-      if (b.phase === 'angebot' && b.weapon) {
+      } else if (b.phase === 'angebot' && b.weapon) {
         this.giveWeapon(s.index, b.weapon);
         this.resetBox(s.index);
         this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: s.index });
-        return;
       }
+      return;
     }
     // Kaufstellen: Taste kurz halten
     const shop = this.shopTarget(s);
