@@ -1,4 +1,5 @@
 import type { Vest } from '../logic/vest';
+import { DOWN } from '../logic/down';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PlayerInput } from '../logic/input-map';
 import { GRAVITY, type PhysicsWorld } from './physics';
@@ -24,6 +25,8 @@ export const MOVE = {
   regenPerSec: 25,
 } as const;
 
+/** Augenhöhe am Boden liegend. */
+const EYE_DOWN = 0.45;
 const PITCH_LIMIT = (89 * Math.PI) / 180;
 
 export class Player {
@@ -34,6 +37,13 @@ export class Player {
   health: number = MOVE.maxHealth;
   /** Getragene Weste (Paket 2B), `null` = keine. */
   vest: Vest | null = null;
+  /**
+   * Am Boden (Paket 3): Leben 0, kriecht mit 30 % Tempo, kein Springen/Ducken/Sprinten, bekommt keinen Schaden.
+   * `dead` ist erst nach dem Ausbluten wahr.
+   */
+  downed = false;
+  /** Darf zu Boden gehen (sonst stirbt die Figur sofort). Setzt das Spiel. */
+  canGoDown = true;
   crouched = false;
   sliding = false;
   grounded = false;
@@ -64,7 +74,20 @@ export class Player {
     this.kcc.enableSnapToGround(0.3);
   }
 
-  get dead(): boolean { return this.health <= 0; }
+  get dead(): boolean { return this.health <= 0 && !this.downed; }
+
+  /** Wieder aufstehen (Wiederbeleben, Selbst-Aufstehen, neue Runde). */
+  revive(hp: number = MOVE.maxHealth): void {
+    this.downed = false;
+    this.health = hp;
+    this.lastDamageAt = this.clock;
+  }
+
+  /** Ausgeblutet: liegt nicht mehr, ist tot (Zuschauer bis zur nächsten Runde). */
+  bleedOut(): void {
+    this.downed = false;
+    this.health = 0;
+  }
 
   update(dt: number, input: PlayerInput): void {
     this.clock += dt;
@@ -84,10 +107,10 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 1) { wx /= wl; wz /= wl; }
 
-    const sprinting = input.isDown('sprinten') && my > 0.5 && !this.crouched && this.grounded;
+    const sprinting = !this.downed && input.isDown('sprinten') && my > 0.5 && !this.crouched && this.grounded;
 
     // Ducken / Rutschen (Ducken schaltet um, aus dem Sprint heraus wird gerutscht)
-    if (input.pressed('ducken')) {
+    if (input.pressed('ducken') && !this.downed) {
       if (sprinting && !this.sliding) {
         this.sliding = true;
         this.slideLeft = MOVE.slideSec;
@@ -101,7 +124,7 @@ export class Player {
 
     // Springen (aus der Hocke: erst aufstehen). F4: gehaltene Taste springt nach jeder Landung sofort wieder.
     let jumpedNow = false;
-    if (this.grounded && (input.pressed('springen') || (input.isDown('springen') && !this.crouched))) {
+    if (!this.downed && this.grounded && (input.pressed('springen') || (input.isDown('springen') && !this.crouched))) {
       if (this.crouched && !this.sliding) {
         this.setCrouched(false);
       } else {
@@ -121,7 +144,7 @@ export class Player {
       this.vel.z = this.slideDir.z * speed;
       if (this.slideLeft <= 0) this.sliding = false; // bleibt danach geduckt
     } else {
-      let speed: number = (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1);
+      let speed: number = this.downed ? MOVE.walk * DOWN.crawlFactor : (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1);
       // In der Luft (und im Absprung-Bild) bleibt der Schwung erhalten, aber nie über Sprinttempo.
       const air = !this.grounded || jumpedNow;
       if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint));
@@ -157,10 +180,10 @@ export class Player {
     this.position.z = next.z;
 
     // Augenhöhe weich nachführen
-    const targetEye = this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
+    const targetEye = this.downed ? EYE_DOWN : this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 12);
 
-    this.regen(dt);
+    if (!this.downed) this.regen(dt);
   }
 
   /**
@@ -175,9 +198,9 @@ export class Player {
     this.position.x = x; this.position.y = y; this.position.z = z;
     this.yaw = yaw;
     this.pitch = pitch;
-    const targetEye = this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
+    const targetEye = this.downed ? EYE_DOWN : this.crouched ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 12);
-    if (!this.dead) this.regen(dt);
+    if (!this.dead && !this.downed) this.regen(dt);
   }
 
   private regen(dt: number) {
@@ -205,10 +228,11 @@ export class Player {
    * Schaden nehmen. Eine getragene Weste fängt anteilig ab (Paket 2B), außer `ignoreVest` (Lava).
    */
   takeDamage(n: number, ignoreVest = false): void {
-    if (this.dead || n <= 0) return;
+    if (this.dead || this.downed || n <= 0) return;
     if (this.vest && !ignoreVest) n = this.vest.absorb(n);
     this.health = Math.max(0, this.health - n);
     this.lastDamageAt = this.clock;
+    if (this.health <= 0 && this.canGoDown) this.downed = true;
   }
 
   /** Augenposition für die Kamera. */

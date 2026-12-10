@@ -4,6 +4,23 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (vormittags) – Claude
+
+**Erledigt (Paket 3 „Koop und Tod“):** Timos Antworten 10.12.: Zubodengehen kostet 5 % der Punkte; Schlachtermesser geht beim Ausbluten verloren; Geld teilen als **Anfrage** – reichen beim Kauf die Punkte nicht, fragt man mit G (Controller RB) den Mitspieler, der mit G genau den Fehlbetrag gibt (statt „500 je Druck“ aus dem Design).
+
+- Logik `src/logic/down.ts` (`DownState`: am Boden, Ausbluten 45 s, Wiederbeleben 3 s E halten – Uhr steht dabei, Selbst-Aufstehen allein einmal nach 5 s; `allDown` für das Spielende; `respawnWeapons`; `MoneyRequests` mit 15 s Gültigkeit) mit Tests.
+- `Player.downed`: Leben 0, kriecht mit 30 % Tempo, kein Springen/Ducken/Sprinten, Augenhöhe 0,45 m, kein Schaden, keine Regeneration; `dead` erst nach dem Ausbluten.
+- Am Boden nur Pistole (eigene Wachhund P8 oder geliehen) und Messer, kein Kaufen; Zombies ignorieren Liegende. Wiederbeleben-Symbol (durch Wände, wird beim Ausbluten rot) über dem liegenden Mitspieler.
+- Ausgeblutet: Zuschauer bis zur nächsten Runde, dann am Start mit neuer Pistole, Weste (mit Abnutzung) und Wunderwaffe (mit Aufrüstung/Seltenheit/Munitionsart).
+- Neue Taste „Geld anfragen/geben“ (G / RB), frei belegbar. Netz: Schnappschuss mit Lebenszustand, Restzeit, Wiederbelebung; Ereignisse `amBoden`, `wiederbelebt`, `ausgeblutet`, `geldanfrage`, `geld`.
+- Perks verlieren beim Zubodengehen kommt mit Paket 4 (dort `onDowned` ergänzen). Perk „Wiederkehr“: `DownState.selfRevives` erhöhen, Wiederbeleben mit `reviveSec` 1,5.
+
+**Grenzen/ungetestet:** Liegende Figuren werden als „geduckt“ gezeigt (keine Liege-Animation). Echter Koop über PeerJS nicht getestet (Server aus der Testumgebung nicht erreichbar); Wiederbeleben/Geld-Anfrage mit einer zweiten Figur im selben Spiel getestet.
+
+**Nächster Schritt:** Paket 4 Perks.
+
+---
+
 ## 10.12.2026 (morgens) – Claude
 
 **Erledigt (Paket 2B „Stationen“, alles in einer Version):** Timos Antworten 10.12.: 2B in einer Version; Spezialwaffen belegen einen der zwei Waffenplätze; Westen schützen gegen alles außer Lava.

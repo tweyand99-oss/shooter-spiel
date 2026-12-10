@@ -2,7 +2,7 @@ import { type Vec3, normalize, dot } from './vec3';
 
 export const ACTIONS = [
   'vor', 'zurueck', 'links', 'rechts', 'springen', 'ducken', 'sprinten',
-  'schiessen', 'zielen', 'nachladen', 'benutzen', 'waffeWechseln', 'nahkampf', 'pause', 'ansicht',
+  'schiessen', 'zielen', 'nachladen', 'benutzen', 'waffeWechseln', 'nahkampf', 'pause', 'ansicht', 'teilen',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -18,13 +18,13 @@ export const DEFAULT_BINDINGS: { keyboard: Record<Action, string>; gamepad: Reco
     vor: 'KeyW', zurueck: 'KeyS', links: 'KeyA', rechts: 'KeyD',
     springen: 'Space', ducken: 'KeyC', sprinten: 'ShiftLeft',
     schiessen: 'Mouse0', zielen: 'Mouse2', nachladen: 'KeyR', benutzen: 'KeyE',
-    waffeWechseln: 'KeyQ', nahkampf: 'KeyV', pause: 'Escape', ansicht: 'KeyT',
+    waffeWechseln: 'KeyQ', nahkampf: 'KeyV', pause: 'Escape', ansicht: 'KeyT', teilen: 'KeyG',
   },
   gamepad: {
     vor: 12, zurueck: 13, links: 14, rechts: 15,
     springen: 0, ducken: 1, sprinten: 10,
     schiessen: 7, zielen: 6, nachladen: 2, benutzen: 4,
-    waffeWechseln: 3, nahkampf: 11, pause: 9, ansicht: 8,
+    waffeWechseln: 3, nahkampf: 11, pause: 9, ansicht: 8, teilen: 5,
   },
 };
 

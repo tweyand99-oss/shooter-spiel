@@ -68,7 +68,7 @@ export function attachGuest(game: Game, net: NetSession, input: PlayerInput, onH
       actions: blocked ? 0 : packActions((a) => input.isDown(a)),
       pressed: blocked ? 0 : pendingPressed,
       p: [p.position.x, p.position.y, p.position.z],
-      crouched: p.crouched,
+      crouched: p.crouched || p.downed, // liegend: Figur beim Host geduckt zeigen
     });
     pendingPressed = 0;
   }, 1000 / INPUT_HZ);

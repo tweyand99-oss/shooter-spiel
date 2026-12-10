@@ -9,6 +9,7 @@ import { MysteryBox, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mys
 import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, stationAction, workshopOffers, type WallItem } from '../logic/shop';
 import { STATION_WEAPONS, PRESS_WORK_SEC, PRESS_PICKUP_SEC, pressCost, upgradedName, rollRarity, tryProc, AMMO_TYPES, AMMO_EFFECT, RARITY_NAMES, RARITY_COLORS, AMMO_TYPE_NAMES, type AmmoType } from '../logic/arsenal';
 import { Vest, VEST_TIERS, vestAction } from '../logic/vest';
+import { DownState, DOWN, LIFE_STATES, MoneyRequests, allDown, downPenalty, respawnWeapons } from '../logic/down';
 import { buildShopView, wallItemName } from './shop-view';
 import type { Vec3 } from '../logic/vec3';
 import type { Level } from './map-loader';
@@ -48,6 +49,11 @@ export type GameEvent =
   | { kind: 'kauf'; player: number; what: string }
   | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number; rarity?: number }
   | { kind: 'presse'; player: number; phase: PressState['phase']; weapon?: WeaponId }
+  | { kind: 'amBoden'; player: number; lost: number }
+  | { kind: 'wiederbelebt'; player: number; by: number }
+  | { kind: 'ausgeblutet'; player: number }
+  | { kind: 'geldanfrage'; from: number; to: number; amount: number; what: string }
+  | { kind: 'geld'; from: number; to: number; amount: number }
   | { kind: 'stoss'; player: number; dx: number; dz: number }
   | { kind: 'runde'; round: number; type: RoundType }
   | { kind: 'nachladen'; player: number }
@@ -85,6 +91,10 @@ export interface Slot {
   stationSel: number;
   /** Auftrag in der Schlackepresse (Paket 2B). */
   press: PressState;
+  /** Paket 3: am Boden / ausgeblutet, Wiederbeleben, Selbst-Aufstehen. */
+  down: DownState;
+  /** Pistole am Boden (die eigene Wachhund P8 oder eine geliehene). */
+  downPistol: WeaponState | null;
   connected: boolean;
   /** Koop-Host: Figur des Gastes, Lage kommt vom Netz. */
   remote: boolean;
@@ -132,6 +142,11 @@ export interface HudState {
   /** Farbe des Waffennamens (Seltenheit) und Munitionsart (Paket 2B). */
   weaponColor?: string;
   ammoType?: string;
+  /** Paket 3: eigener Zustand am Boden (Restsekunden, Wiederbelebung 0–1, Selbst-Aufstehen in s) oder ausgeblutet. */
+  down?: { bleed: number; revive: number; self: number | null };
+  out?: boolean;
+  /** Offene Geld-Anfrage an mich (Text). */
+  request?: string;
   /** Höchstes Leben (für die Lebensleiste). */
   maxHealth: number;
   /** Weste: Stufe 1–3 und Füllstand 0–1 (Paket 2B; fehlt = keine Weste). */
@@ -337,7 +352,7 @@ export class Game {
     const player = new Player(this.physics, start);
     player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
     const slot: Slot = {
-      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, connected: true,
+      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, down: this.newDownState(), downPistol: null, connected: true,
       remote: this.role === 'host' && index !== this.localIndex,
     };
     this.slots[index] = slot;
@@ -442,10 +457,12 @@ export class Game {
         s.player.update(dt, this.inputOf(s));
         this.unstick(s, dt);
       }
+      if (s.player.downed && s.down.state === 'lebt') this.onDowned(s, active.length === 1);
       if (s.player.dead) continue;
       if (s.index === this.localIndex) this.applyAimAssist(s, dt);
       this.updateWeapons(s, dt);
       this.updateInteraction(s, dt);
+      this.updateMoneyRequest(s);
       this.applyLava(s, dt);
       this.applyHazards(s, dt);
       const d = this.drops.tryPickup(s.player.position);
@@ -459,15 +476,17 @@ export class Game {
       if (phase === 'spawn') this.spawnZombie();
     }
     this.updateVortices(dt);
-    this.zombies.update(dt, active.map((s) => s.player));
+    this.updateDowned(active, dt);
+    // Zombies ignorieren Liegende [Design 3]
+    this.zombies.update(dt, active.filter((s) => !s.player.downed).map((s) => s.player));
     this.hazardView.sync(this.zombies.hazards.list);
     this.dropsView.sync(this.drops.drops, dt);
     this.updatePresses(dt);
     this.updatePending(dt);
     this.updateBox(dt);
 
-    // Spiel vorbei, wenn alle verbundenen Spieler tot sind
-    if (active.length > 0 && active.every((s) => s.player.dead)) {
+    // Spiel vorbei, wenn alle verbundenen Spieler liegen oder tot sind (außer jemand steht gleich selbst auf)
+    if (allDown(active.map((s) => s.down))) {
       this.gameOver = true;
       this.emit({ kind: 'spielEnde', round: this.rounds.round });
     }
@@ -493,6 +512,7 @@ export class Game {
     la.rotation.y = s.player.yaw;
     this.viewClock += dt;
     if (shoulder) this.animateAvatar(la, s, dt, true);
+    this.updateReviveIcons();
     for (const [i, av] of this.avatars) {
       const p = this.slots[i]?.player;
       if (!p) continue;
@@ -536,7 +556,7 @@ export class Game {
 
   hud(): HudState {
     const s = this.local;
-    const w = s.weapons[s.held];
+    const w = this.heldWeapon(s);
     return {
       health: s.player.health,
       dead: s.player.dead,
@@ -552,9 +572,12 @@ export class Game {
         : this.slots.filter((x) => x.connected).map((x) => x.wallet.points),
       round: this.role === 'gast' && this.lastSnap ? this.lastSnap.round : this.rounds.round,
       roundPause: this.role === 'gast' && this.lastSnap ? this.lastSnap.roundPause : this.rounds.pauseSecondsLeft > 0,
-      prompt: s.player.dead ? null : this.promptFor(s),
+      prompt: s.player.dead ? null : this.promptWithRequest(s),
       promptAfford: s.player.dead ? true : this.promptAfford(s),
-      holdProgress: s.hold.progress,
+      holdProgress: this.downedNear(s)?.down.revive ?? s.hold.progress,
+      down: s.down.state === 'amBoden' ? { bleed: s.down.bleedLeft, revive: s.down.revive, self: s.down.selfLeft } : undefined,
+      out: s.down.state === 'tot',
+      request: this.requestText(s),
       maxHealth: 100,
       mates: this.mates(),
       device: s.input.device,
@@ -564,6 +587,23 @@ export class Game {
       boss: this.bossHud(),
       doubleSec: this.drops.doubleActive ? this.drops.doubleLeft : undefined,
     };
+  }
+
+  /** Kaufhinweis; reicht das Geld im Koop nicht, mit Hinweis auf die Geld-Anfrage. */
+  private promptWithRequest(s: Slot): string | null {
+    const text = this.promptFor(s);
+    if (!text) return null;
+    const cost = this.promptCost(s);
+    const mates = this.slots.filter((o) => o?.connected).length > 1;
+    if (mates && cost !== null && this.pointsOf(s) < cost) return `${text} · ${keyLabel('teilen', s.input.device, this.bindingsOf(s))} Mitspieler fragen`;
+    return text;
+  }
+
+  /** Offene Geld-Anfrage an mich als Text. */
+  private requestText(s: Slot): string | undefined {
+    const r = this.money.pendingFor(s.index, this.now);
+    if (!r) return undefined;
+    return `Mitspieler braucht ${r.amount} Punkte (${r.what}) – ${keyLabel('teilen', s.input.device, this.bindingsOf(s))} geben`;
   }
 
   /** Mitspieler (nicht der lokale) für den HUD-Rand. */
@@ -602,10 +642,11 @@ export class Game {
       t: 'snap', tick, round: this.rounds.round, roundPause: this.rounds.pauseSecondsLeft > 0, gameOver: this.gameOver,
       points: pts,
       players: conn.map((s) => {
-        const w = s.weapons[s.held];
+        const w = this.heldWeapon(s);
         return {
           p: [s.player.position.x, s.player.position.y, s.player.position.z] as [number, number, number],
-          yaw: s.player.yaw, pitch: s.player.pitch, hp: s.player.health, crouched: s.player.crouched,
+          yaw: s.player.yaw, pitch: s.player.pitch, hp: s.player.health, crouched: s.player.crouched || s.player.downed,
+          life: LIFE_STATES.indexOf(s.down.state), bleed: s.down.bleedLeft, revive: s.down.revive * 100,
           weapons: s.weapons.map((x) => x.id), held: s.held, ammo: w.ammo, reserve: w.reserve,
           mods: s.weapons.map((x) => packMods(x.upgrade, x.rarity, x.inPress)),
           ammoTypes: s.weapons.map((x) => (x.ammoType ? AMMO_TYPES.indexOf(x.ammoType) + 1 : 0)),
@@ -637,6 +678,15 @@ export class Game {
     // Host-Figur
     const host = m.players[0];
     const hs = this.slots[0];
+    // Paket 3: Zustand am Boden / ausgeblutet aller Spieler (für Hinweise und das Wiederbeleben-Symbol)
+    m.players.forEach((p, i) => {
+      const sl = this.slots[i];
+      if (!sl) return;
+      sl.down.state = LIFE_STATES[p.life ?? 0] ?? 'lebt';
+      sl.down.bleedLeft = p.bleed ?? 0;
+      sl.down.revive = (p.revive ?? 0) / 100;
+      if (i !== this.localIndex) sl.player.downed = sl.down.state === 'amBoden';
+    });
     if (host && hs && hs.index !== this.localIndex) {
       hs.player.health = host.hp;
       hs.player.syncRemote(0, host.p[0], host.p[1], host.p[2], host.yaw, host.pitch, host.crouched);
@@ -646,6 +696,15 @@ export class Game {
     const ls = this.local;
     if (me && ls) {
       const wasDead = ls.player.dead;
+      const wasDown = ls.player.downed;
+      ls.player.downed = (me.life ?? 0) === 1;
+      if (ls.player.downed && !wasDown) {
+        ls.downPistol = ls.weapons.find((w) => w.id === 'pistole') ?? new WeaponState('pistole');
+        this.view.setWeapon('pistole');
+      } else if (!ls.player.downed && wasDown) {
+        ls.downPistol = null;
+        if (ls.weapons[ls.held]) this.view.setWeapon(ls.weapons[ls.held].id);
+      }
       ls.player.health = me.hp;
       if (wasDead && me.hp > 0) {
         const st = this.level.data.playerStarts[this.localIndex % this.level.data.playerStarts.length];
@@ -675,7 +734,7 @@ export class Game {
         if (!ls.player.vest || ls.player.vest.tier !== tier) ls.player.vest = new Vest(tier as 1 | 2 | 3);
         ls.player.vest.durability = me.vestDur ?? 0;
       }
-      const w = ls.weapons[ls.held];
+      const w = this.heldWeapon(ls);
       if (w) { w.ammo = me.ammo; w.reserve = me.reserve; }
     }
   }
@@ -717,6 +776,12 @@ export class Game {
         }
         break;
       }
+      case 'geldanfrage':
+        this.money.ask(Number(data.from), Number(data.to), Number(data.amount), String(data.what), this.now);
+        break;
+      case 'geld':
+        this.money.clear();
+        break;
       case 'kauf':
         // Schlachtermesser: der Gast braucht es nur für den Kaufhinweis (Schaden rechnet der Host)
         if (data.what === 'messer' && this.slots[Number(data.player)]) this.slots[Number(data.player)].butcher = true;
@@ -763,7 +828,7 @@ export class Game {
     if (!s.player.dead) this.applyAimAssist(s, dt);
     if (!s.player.dead) {
       // Mündungsfeuer und Wechsel sofort zeigen; Treffer rechnet der Host
-      const w = s.weapons[s.held];
+      const w = this.heldWeapon(s);
       w.update(this.now);
       s.hold.update(inp.isDown('benutzen'), dt, this.shopTarget(s)?.key ?? null); // nur Anzeige, gekauft wird beim Host
       if (s.press.phase !== 'leer') s.press.timer = Math.max(0, s.press.timer - dt);
@@ -776,7 +841,7 @@ export class Game {
       if (inp.pressed('waffeWechseln') && this.shopTarget(s)?.selectable) {
         s.stationSel++; // Auswahl an der Station (der Host zählt mit)
         this.shopCache.delete(s.index);
-      } else if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
+      } else if (inp.pressed('waffeWechseln') && s.weapons.length > 1 && !s.player.downed) {
         s.held = this.nextHeld(s);
         this.localSwitchGraceUntil = this.now + LOCAL_SWITCH_GRACE_SEC;
         this.view.setWeapon(s.weapons[s.held].id);
@@ -820,9 +885,10 @@ export class Game {
 
   private updateWeapons(s: Slot, dt: number) {
     const inp = this.inputOf(s);
-    const w = s.weapons[s.held];
+    const w = this.heldWeapon(s);
     w.update(this.now);
     s.meleeCooldown -= dt;
+    if (s.player.downed && inp.pressed('waffeWechseln')) return; // am Boden nur Pistole und Messer
 
     if (inp.pressed('waffeWechseln') && this.shopTarget(s)?.selectable) {
       s.stationSel++; // an einer Station blättert die Wechseltaste durch die Angebote
@@ -1430,15 +1496,128 @@ export class Game {
     this.limiter.newRound();
     this.drops.newRound();
     this.zombies.round = round;
-    // Im Koop stehen Gefallene zur neuen Runde wieder auf
+    // Ausgeblutete stehen zur neuen Runde am Start auf: Pistole, Weste (mit Abnutzung), Wunderwaffe [T];
+    // normale Waffen, Schlachtermesser und Perks sind weg [T 10.12.]
     for (const s of this.slots) {
-      if (s.connected && s.player.dead) {
-        const start = this.level.data.playerStarts[s.index % this.level.data.playerStarts.length];
-        s.player.health = 100;
-        s.player.teleport(start.x, start.y, start.z);
-      }
+      if (s?.connected && s.down.state === 'tot') this.respawn(s);
     }
     this.emit({ kind: 'runde', round, type: this.rounds.type });
+  }
+
+  // --- Paket 3: am Boden, Wiederbeleben, Ausbluten, Geld-Anfrage ----------
+
+  /** Wiederbeleben-Symbole über liegenden Mitspielern: durch Wände sichtbar, färben sich beim Ausbluten rot. */
+  private updateReviveIcons() {
+    for (const s of this.slots) {
+      if (!s || s.index === this.localIndex) continue;
+      let icon = this.reviveIcons.get(s.index);
+      const show = s.connected && s.down.state === 'amBoden';
+      if (!show) { if (icon) icon.visible = false; continue; }
+      if (!icon) {
+        icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: reviveTexture(), depthTest: false, depthWrite: false, transparent: true }));
+        icon.name = 'deko_wiederbeleben';
+        icon.scale.set(0.6, 0.6, 1);
+        icon.renderOrder = 999;
+        this.sceneRef.add(icon);
+        this.reviveIcons.set(s.index, icon);
+      }
+      icon.visible = true;
+      icon.position.set(s.player.position.x, s.player.position.y + 1.4, s.player.position.z);
+      const k = s.down.bleedFrac; // 0 weiß → 1 rot
+      (icon.material as THREE.SpriteMaterial).color.setRGB(1, 1 - k, 1 - k);
+    }
+  }
+  private readonly reviveIcons = new Map<number, THREE.Sprite>();
+
+  /** Neuer Zustand; allein gibt es einmal pro Spiel kostenloses Selbst-Aufstehen [T]. */
+  private newDownState(): DownState {
+    const d = new DownState();
+    d.selfRevives = this.role === 'solo' ? 1 : 0;
+    return d;
+  }
+
+  /** Waffe in der Hand: am Boden die Pistole. */
+  heldWeapon(s: Slot): WeaponState {
+    return s.player.downed && s.downPistol ? s.downPistol : s.weapons[s.held];
+  }
+
+  /** Spieler ist gerade zu Boden gegangen. */
+  private onDowned(s: Slot, solo: boolean) {
+    const lost = downPenalty(s.wallet.points);
+    s.wallet.points -= lost;
+    s.down.goDown(solo);
+    s.hold = new HoldBuy();
+    s.weapons.forEach((w) => w.cancelReload());
+    // eigene Wachhund P8 ziehen, sonst eine geliehene
+    s.downPistol = s.weapons.find((w) => w.id === 'pistole') ?? new WeaponState('pistole');
+    if (s.index === this.localIndex) this.view.setWeapon('pistole');
+    this.emit({ kind: 'amBoden', player: s.index, lost });
+  }
+
+  /** Wer belebt gerade wen wieder (Index Helfer → Index Liegender). */
+  private readonly reviving = new Map<number, number>();
+
+  /** Wiederbeleben, Selbst-Aufstehen und Ausbluten aller Liegenden (Host/Einzelspieler). */
+  private updateDowned(active: Slot[], dt: number) {
+    this.reviving.clear();
+    for (const s of active) {
+      if (s.down.state !== 'amBoden') continue;
+      // Helfer: steht, ist nah genug und hält E
+      const helper = active.find((h) => h !== s && h.down.state === 'lebt' && !h.player.dead
+        && Math.hypot(h.player.position.x - s.player.position.x, h.player.position.z - s.player.position.z) <= DOWN.reviveRange
+        && this.inputOf(h).isDown('benutzen'));
+      if (helper) this.reviving.set(helper.index, s.index);
+      const res = s.down.tick(dt, !!helper, DOWN.reviveSec);
+      if (res === 'wiederbelebt' || res === 'selbst') {
+        s.player.revive(DOWN.reviveHealth);
+        s.downPistol = null;
+        if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
+        this.emit({ kind: 'wiederbelebt', player: s.index, by: helper ? helper.index : s.index });
+      } else if (res === 'ausgeblutet') {
+        s.player.bleedOut();
+        s.downPistol = null;
+        this.emit({ kind: 'ausgeblutet', player: s.index });
+      }
+    }
+  }
+
+  /** Neue Runde nach dem Ausbluten: am Start mit Pistole, Weste und Wunderwaffe. */
+  private respawn(s: Slot) {
+    const start = this.level.data.playerStarts[s.index % this.level.data.playerStarts.length];
+    s.weapons = respawnWeapons(s.weapons.filter((w) => !w.inPress), (id) => isWonder(id as WeaponId), () => new WeaponState('pistole'));
+    s.held = 0;
+    s.butcher = false;
+    s.press = { phase: 'leer', timer: 0, weapon: null };
+    s.down.standUp();
+    s.downPistol = null;
+    s.player.revive(100);
+    s.player.teleport(start.x, start.y, start.z);
+    if (s.index === this.localIndex) this.view.setWeapon(s.weapons[0].id);
+  }
+
+  readonly money = new MoneyRequests();
+
+  /**
+   * Geld-Anfrage [T 10.12.]: G an einer Kaufstelle mit zu wenig Punkten fragt den Mitspieler nach dem Fehlbetrag;
+   * G beim Gefragten gibt ihn (nur Host/Einzelspieler; allein ohne Wirkung).
+   */
+  private updateMoneyRequest(s: Slot) {
+    if (!this.inputOf(s).pressed('teilen')) return;
+    const other = this.slots.find((o) => o && o !== s && o.connected);
+    if (!other) return;
+    const req = this.money.accept(s.index, s.wallet.points, this.now);
+    if (req) {
+      s.wallet.points -= req.amount;
+      other.wallet.points += req.amount;
+      this.emit({ kind: 'geld', from: s.index, to: req.from, amount: req.amount });
+      return;
+    }
+    if (s.player.downed) return;
+    const need = this.promptCost(s);
+    if (need === null || need <= s.wallet.points) return;
+    const what = this.promptFor(s) ?? 'Kauf';
+    const r = this.money.ask(s.index, other.index, need - s.wallet.points, shortWhat(what), this.now);
+    if (r) this.emit({ kind: 'geldanfrage', from: r.from, to: r.to, amount: r.amount, what: r.what });
   }
 
   // --- Lava --------------------------------------------------------------
@@ -1711,9 +1890,17 @@ export class Game {
     return null;
   }
 
+  /** Liegender Mitspieler in Wiederbelebe-Reichweite. */
+  private downedNear(s: Slot): Slot | null {
+    return this.slots.find((o) => o && o !== s && o.connected && o.down.state === 'amBoden'
+      && Math.hypot(o.player.position.x - s.player.position.x, o.player.position.z - s.player.position.z) <= DOWN.reviveRange) ?? null;
+  }
+
   private promptFor(s: Slot): string | null {
     const key = keyLabel('benutzen', s.input.device, this.bindingsOf(s));
     const p = s.player.position;
+    if (s.player.downed) return null;
+    if (this.downedNear(s)) return `${key} halten: Mitspieler wiederbeleben`;
     if (this.nearBox(p)) {
       const b = this.boxStates[s.index];
       if (this.boxMoving) return 'Die Kiste zieht um …';
@@ -1730,15 +1917,21 @@ export class Game {
     return null;
   }
 
+  /** Preis dessen, was der Hinweis gerade anbietet (`null` = nichts zu kaufen). */
+  private promptCost(s: Slot): number | null {
+    if (s.player.downed || s.player.dead) return null;
+    const p = s.player.position;
+    if (this.nearBox(p)) return !this.boxMoving && this.boxStates[s.index].phase === 'bereit' ? this.box.cost : null;
+    const shop = this.shopTarget(s);
+    if (shop) return shop.cost;
+    const door = this.nearestDoor(p);
+    return door ? door.cost : null;
+  }
+
   /** Reicht das Geld für das, was der Hinweis anbietet? */
   private promptAfford(s: Slot): boolean {
-    const p = s.player.position;
-    if (this.nearBox(p) && !this.boxMoving && this.boxStates[s.index].phase === 'bereit') return this.pointsOf(s) >= this.box.cost;
-    const shop = this.shopTarget(s);
-    if (shop) return shop.cost === null || this.pointsOf(s) >= shop.cost;
-    const door = this.nearestDoor(p);
-    if (door) return this.pointsOf(s) >= door.cost;
-    return true;
+    const cost = this.promptCost(s);
+    return cost === null || this.pointsOf(s) >= cost;
   }
 
   /** Läuft gerade ein Umzug der Kiste (gilt für beide Spieler)? */
@@ -1884,6 +2077,8 @@ export class Game {
   }
 
   private updateInteraction(s: Slot, dt: number) {
+    if (s.player.downed) return; // am Boden kein Kaufen
+    if (this.downedNear(s)) return; // E gehört dem Wiederbeleben
     const p = s.player.position;
     const input = this.inputOf(s);
     // Waffenkiste: jeder Spieler hat seine eigene Ziehung (Koop gleichzeitig möglich)
@@ -2021,4 +2216,27 @@ function makeAvatar(scene: THREE.Object3D): THREE.Group {
   g.name = 'mitspieler';
   scene.add(g);
   return g;
+}
+
+/** Aus einem Kaufhinweis den Gegenstand für die Geld-Anfrage holen („[E] halten: Wespe kaufen – 1000“ → „Wespe kaufen“). */
+function shortWhat(prompt: string): string {
+  return prompt.replace(/^\S+\s+(halten:\s*)?/, '').replace(/\s+–.*$/, '').replace(/\s+·.*$/, '').trim() || 'Kauf';
+}
+
+let reviveTex: THREE.CanvasTexture | null = null;
+/** Weißes Kreuz im Kreis (einmal gebaut, von allen Symbolen geteilt). */
+function reviveTexture(): THREE.CanvasTexture {
+  if (reviveTex) return reviveTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(0,0,0,0.55)';
+  g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+  g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#ffffff';
+  g.fillRect(27, 14, 10, 36);
+  g.fillRect(14, 27, 36, 10);
+  reviveTex = new THREE.CanvasTexture(c);
+  return reviveTex;
 }

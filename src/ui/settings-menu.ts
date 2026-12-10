@@ -6,7 +6,7 @@ import type { Menu } from './menu';
 const ACTION_NAMES: Record<Action, string> = {
   vor: 'Vorwärts', zurueck: 'Rückwärts', links: 'Links', rechts: 'Rechts', springen: 'Springen', ducken: 'Ducken / Rutschen',
   sprinten: 'Sprinten', schiessen: 'Schießen', zielen: 'Zielen', nachladen: 'Nachladen', benutzen: 'Benutzen / Kaufen',
-  waffeWechseln: 'Waffe wechseln', nahkampf: 'Nahkampf', pause: 'Pause', ansicht: 'Ansicht wechseln',
+  waffeWechseln: 'Waffe wechseln', nahkampf: 'Nahkampf', pause: 'Pause', ansicht: 'Ansicht wechseln', teilen: 'Geld anfragen/geben',
 };
 const QUALITY_NAMES: Record<Settings['quality'], string> = { auto: 'Auto', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch' };
 
