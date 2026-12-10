@@ -193,7 +193,8 @@ export class ZombieSystem {
 
   /** Faustschlag (Perk, Paket 4): Zombie ein Stück wegschleudern (auf dem Navmesh) und kurz taumeln lassen. */
   shove(z: Zombie, dx: number, dz: number, dist: number) {
-    if (z.state === 'tot' || z.kind === 'boss' || dist <= 0.05) { this.slow(z, 0.2, 0.8); return; }
+    if (z.state === 'tot' || z.kind === 'boss') return; // Boss ist immun
+    if (dist <= 0.05) { this.slow(z, 0.2, 0.8); return; }
     const l = Math.hypot(dx, dz) || 1;
     const to = { x: z.position.x + (dx / l) * dist, y: z.position.y, z: z.position.z + (dz / l) * dist };
     if (z.agent) z.agent.teleport(to);

@@ -680,7 +680,7 @@ export class Game {
 
   /** Gast: zuletzt angewandte Perks/Waffen (Perks nur bei Änderung neu anwenden). */
   private guestPerkMask = -1;
-  private guestWeaponKey = '';
+  private guestWeaponRefs: WeaponState[] = [];
 
   /** Gast: Schnappschuss vom Host übernehmen. */
   applySnapshot(m: Extract<NetMsg, { t: 'snap' }>, recvTimeSec: number) {
@@ -745,10 +745,10 @@ export class Game {
       });
       // Perks (Paket 4): Tempo, höchstes Leben, Waffen-Buffs auch beim Gast für Bewegung und Anzeige
       const perkMask = me.perks ?? 0;
-      const weaponKey = ls.weapons.map((x) => x.id).join(',');
-      if (perkMask !== this.guestPerkMask || weaponKey !== this.guestWeaponKey) {
+      const sameWeapons = ls.weapons.length === this.guestWeaponRefs.length && ls.weapons.every((x, i) => x === this.guestWeaponRefs[i]);
+      if (perkMask !== this.guestPerkMask || !sameWeapons) {
         this.guestPerkMask = perkMask;
-        this.guestWeaponKey = weaponKey;
+        this.guestWeaponRefs = [...ls.weapons];
         ls.perks = unpackPerks(perkMask);
         this.applyPerks(ls); // nur bei neuen Perks oder neuen Waffen
       }
@@ -1420,7 +1420,9 @@ export class Game {
     if (fist && res === 'lebt') {
       // Faustschlag schleudert weg – aber nie durch eine Wand (Strahl gegen die Welt begrenzt die Weite)
       const from = this.chest(best);
-      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      const flat = new THREE.Vector3(dir.x, 0, dir.z);
+      if (flat.lengthSq() < 1e-6) flat.set(-Math.sin(s.player.yaw), 0, -Math.cos(s.player.yaw)); // senkrecht geschlagen
+      flat.normalize();
       this.raycaster.set(from, flat);
       this.raycaster.far = PERK_EFFECT.shove + 0.5;
       const wall = this.raycaster.intersectObjects(this.worldMeshes, false)[0];
