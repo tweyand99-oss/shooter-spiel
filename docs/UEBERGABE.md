@@ -29,6 +29,7 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Waffenkiste mehr Zufall (10.12., T: „oft nur 3 gleiche Waffen“):** Ursache war das Ziehen nach Stufen (Stufe 1 = 40 %, aber ohne Pistole nur 3 Waffen). Jetzt wie CoD: alle normalen Kisten-Waffen gleich wahrscheinlich, Wunderwaffen zusammen 4 % (`WONDER_CHANCE`), keine Wiederholungssperre (T: reiner Zufall). Seltenheit gestreuter: 30/30/22/13/5 % statt 45/30/17/7/1. Die Dreh-Animation zeigt nur noch echte Kisten-Waffen (`BOX_WEAPONS`).
 **Gemini-Review PR #18:** berechtigt und behoben: `aufbereiten.py` schreibt die TS-Liste ausdrücklich als UTF-8, prüft die Aufrufargumente und überspringt unerwartete ffmpeg-Zeilen. Unberechtigt: „TypeScript-Dateien fehlen“ – `zombie-voice.ts`, `zombie-voices.ts`, `zombie-sound-list.ts` und `tests/logic/zombie-voice.test.ts` sind in `main` (der Diff war für das Review wegen der 113 OGG-Dateien gekürzt).
 
 **Gemini-Review PR #17:** unberechtigt: „Waffenvergleich per Referenz beim Gast schlägt bei jedem Schnappschuss fehl“ – `applySnapshot` verwendet die vorhandenen `WeaponState`-Objekte weiter, die Referenz bleibt gleich.
