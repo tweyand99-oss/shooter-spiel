@@ -33,7 +33,7 @@ test('Platzhalter-Siedlung: Marker, Navmesh und Wege', async ({ page }) => {
   expect(r.zones).toEqual([{ id: 'haus_links', cost: 750 }, { id: 'haus_rechts', cost: 750 }, { id: 'strasse', cost: 0 }]);
   expect(r.lava).toBe(3);
   expect(r.boxes).toBe(3);
-  expect(r.starts).toBe(2);
+  expect(r.starts).toBe(4); // Koop bis 4
   expect(r.strasseZuSpieler).toBe(true);
   expect(r.gartenLinksZurStrasse).toBe(true);
   expect(r.gartenRechtsZurStrasse).toBe(true);

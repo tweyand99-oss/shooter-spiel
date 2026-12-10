@@ -87,7 +87,9 @@ async function coop(context: BrowserContext, guestInit?: () => void) {
   await guest.keyboard.press('Backspace');
   await guest.keyboard.type(code);
   await guest.locator('#j-beitreten').click();
-  await host.waitForFunction(() => (window as Any).__game?.game?.slots?.length === 2);
+  await expect(host.locator('#lobby-start')).toContainText('2 Spieler');
+  await host.locator('#lobby-start').click();
+  await host.waitForFunction(() => (window as Any).__game?.game?.slots?.filter((s: Any) => s?.connected).length === 2);
   await guest.waitForFunction(() => (window as Any).__game?.game?.role === 'gast');
   return { host, guest };
 }

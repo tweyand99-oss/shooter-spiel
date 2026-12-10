@@ -10,22 +10,32 @@ async function typeCode(page: Page, code: string) {
   await page.keyboard.type(code);
 }
 
-async function connect(context: BrowserContext) {
+async function joinAs(context: BrowserContext, code: string): Promise<Page> {
+  const guest = await context.newPage();
+  await guest.goto('./?netz=lokal');
+  await guest.getByRole('button', { name: 'Koop beitreten' }).click();
+  await typeCode(guest, code);
+  await guest.locator('#j-beitreten').click();
+  return guest;
+}
+
+async function connect(context: BrowserContext, guestCount = 1) {
   const host = await context.newPage();
   await host.goto('./?netz=lokal');
   await host.getByRole('button', { name: 'Koop hosten' }).click();
   const code = (await host.locator('#raumcode').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
 
-  const guest = await context.newPage();
-  await guest.goto('./?netz=lokal');
-  await guest.getByRole('button', { name: 'Koop beitreten' }).click();
-  await typeCode(guest, code);
-  await guest.locator('#j-beitreten').click();
+  const guests: Page[] = [];
+  for (let k = 0; k < guestCount; k++) {
+    guests.push(await joinAs(context, code));
+    await expect(host.locator('#lobby-start')).toContainText(`${k + 2} Spieler`);
+  }
+  await host.locator('#lobby-start').click();
 
-  await host.waitForFunction(() => (window as Any).__game?.game?.slots?.length === 2);
-  await guest.waitForFunction(() => (window as Any).__game?.game?.role === 'gast');
-  return { host, guest };
+  await host.waitForFunction((n) => (window as Any).__game?.game?.slots?.filter((s: Any) => s?.connected).length === n, guestCount + 1);
+  for (const g of guests) await g.waitForFunction(() => (window as Any).__game?.game?.role === 'gast');
+  return { host, guest: guests[0], guests, code };
 }
 
 test('Koop: Gast tritt bei und sieht die Zombies des Hosts', async ({ context }) => {
@@ -212,4 +222,40 @@ test('Koop: Mitspieler mit Ofelia ist animiert (Gehen/Joggen beim Laufen)', asyn
     return b === 'Walk_Loop' || b === 'Jog_Fwd_Loop';
   }, undefined, { timeout: 10_000 });
   await guest.keyboard.up('KeyW');
+});
+
+test('Koop bis 4: drei Gäste, jeder sieht alle Mitspieler mit Namen; Runde 1 hat 15 Zombies', async ({ context }) => {
+  test.setTimeout(90_000);
+  const { host, guests } = await connect(context, 3);
+  const idx = await Promise.all(guests.map((g) => g.evaluate(() => (window as Any).__game.game.localIndex)));
+  expect(idx).toEqual([1, 2, 3]);
+  expect(await host.evaluate(() => (window as Any).__game.game.rounds.remaining)).toBe(15);
+  for (const g of guests) {
+    await g.waitForFunction(() => (window as Any).__game.game.hud().points.filter((x: number) => x !== undefined).length === 4, undefined, { timeout: 5000 });
+    const r = await g.evaluate(() => {
+      const game = (window as Any).__game.game;
+      const others = game.slots.filter((s: Any) => s?.connected && s.index !== game.localIndex).map((s: Any) => s.index);
+      const tags = [...game.avatars.values()].map((av: Any) => av.children.some((c: Any) => c.name === 'namensschild'));
+      return { others: others.length, tags, mates: game.hud().mates.length };
+    });
+    expect(r.others).toBe(3);
+    expect(r.mates).toBe(3);
+    expect(r.tags).toEqual([true, true, true]);
+  }
+});
+
+test('Koop: später Beitritt schaut bis zur nächsten Runde zu', async ({ context }) => {
+  test.setTimeout(60_000);
+  const host = await context.newPage();
+  await host.goto('./?netz=lokal');
+  await host.getByRole('button', { name: 'Koop hosten' }).click();
+  const code = (await host.locator('#raumcode').textContent())!.trim();
+  await host.locator('#lobby-start').click();
+  await host.waitForFunction(() => (window as Any).__game?.game?.role === 'host');
+  await host.evaluate(() => { const g = (window as Any).__game.game; g.rounds.startAt(2); });
+  const guest = await joinAs(context, code);
+  await guest.waitForFunction(() => (window as Any).__game?.game?.role === 'gast');
+  await host.waitForFunction(() => (window as Any).__game.game.slots[1]?.connected === true);
+  const st = await host.evaluate(() => (window as Any).__game.game.slots[1].down.state);
+  expect(st).toBe('tot');
 });
