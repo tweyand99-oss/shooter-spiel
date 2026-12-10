@@ -17,6 +17,8 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen/ungetestet:** Liegende Figuren werden als „geduckt“ gezeigt (keine Liege-Animation). Echter Koop über PeerJS nicht getestet (Server aus der Testumgebung nicht erreichbar); Wiederbeleben/Geld-Anfrage mit einer zweiten Figur im selben Spiel getestet.
 
+**Gemini-Review PR #13:** berechtigt und behoben: Wiederbeleben-Symbol wird beim Verlassen des Mitspielers entfernt und freigegeben. Unberechtigt: „`EYE_DOWN` unbenutzt“ – steht in beiden `targetEye`-Zeilen von `player.ts`; „leere Spielerliste lässt die Zombies abstürzen“ – `ZombieSystem.update` bekommt beim Gast immer `[]`, `nearestPlayer` liefert dann `null`; „`allDown` bei leerer Liste wahr“ – liefert ausdrücklich `false` (Test); „am Boden laufen Schießen/Nachladen weiter“ – gewollt, Pistole am Boden [Design 3]; Canvas im Code – das Spiel läuft nur im Browser; `money.clear()` – höchstens 2 Spieler (AGENTS.md).
+
 **Nächster Schritt:** Paket 4 Perks.
 
 ---
