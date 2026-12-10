@@ -5,7 +5,8 @@ Jeder neue Inhalt bekommt hier eine Zeile. Fremde Modelle wurden verkleinert/bea
 
 | Datei / Inhalt | Herkunft | Lizenz | Namensnennung |
 |---|---|---|---|
-| Alle Soundeffekte | im Code erzeugt (`src/engine/audio.ts`) | eigene Arbeit | – |
+| Soundeffekte außer Zombie-Stimmen | im Code erzeugt (`src/engine/audio.ts`) | eigene Arbeit | – |
+| sounds/zombies/*.ogg (Zombie-Stimmen, bearbeitet: geschnitten, Tonhöhe, Filter, Hall, Lautheit; Skript `assets-quelle/sounds/aufbereiten.py`) | „Zombies Sound Pack“ (artisticdude), „zombie moans“ (Darsycho), „80 CC0 creature SFX“ #1 und #2 (rubberduck), „Monster Sound Effects Pack“ (Ogrebane) – laut Timo von OpenGameArt | CC0 1.0 (laut Timo, Design 08.12.2026) | freiwillig: artisticdude, Darsycho, rubberduck, Ogrebane |
 | Platzhalter-Siedlung, Zombies, Waffen, Standard-Mitspielerfigur | im Code erzeugt (Platzhalter) | eigene Arbeit | – |
 | figuren/nyxpaw-the-midnight-cat-burglar.glb | „NYXPAW // The Midnight Cat Burglar“, Sketchfab | CC BY 4.0 | Atahan3D |
 | figuren/ofelia.glb | „Ofelia“, Sketchfab (sketchfab.com/3d-models/ofelia-fa0ad6189f6841d9aa25693781cc0fe1) | CC BY 4.0 | Zizian1987 |

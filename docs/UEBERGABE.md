@@ -4,6 +4,19 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (vormittags, 3) – Claude
+
+**Erledigt (Paket 1.6 Zombie-Geräusche):** Timos Sound-Ordner freigegeben. `assets-quelle/sounds/aufbereiten.py` macht aus den 5 CC0-Paketen 113 OGG-Dateien (1,2 MB) in `public/assets/sounds/zombies/` – je Zombie-Art eigene Klangfamilie (Idle, Angriff, Schmerz, Tod; je ≥ 3 Varianten) mit eigener Bearbeitung (Tonhöhe, Filter, Hall, Verzerrung; Lava mit Zisch-Rauschen) – und `src/logic/zombie-sound-list.ts`.
+- `src/logic/zombie-voice.ts` (Auswahl, Tonhöhe ±12 %, `VoicePool` höchstens 6 Stimmen, Wichtigkeit Tod > Angriff > Schmerz > Idle) mit Tests; `src/engine/zombie-voices.ts` spielt räumlich (PannerNode, equalpower), Idle-Stöhnen je Zombie alle 3–8 s.
+- Host meldet Laute als Ereignis `zlaut` (Schmerz höchstens alle 0,6 s je Zombie) → der Gast hört sie über die Koop-Weitergabe. Altes erzeugtes Stöhnen nur noch, bis die Dateien geladen sind.
+- Lizenzen in `public/assets/LIZENZEN.md` (CC0 laut Timo).
+
+**Lizenz-Prüfung 10.12.:** Flammenwerfer-.blend („ZAHvRYN HD2“) enthält einen „Helldivers 2 Player Shader“ – Nachbau aus einem kommerziellen Spiel, darf nach Abschnitt 2 nicht ins Spiel. Werkbank „ReloadingBench.glb“: passt zu „Ammo Reloading Workbench“ von hippostance (Sketchfab, auch auf CGTrader als „Royalty Free (no AI)“) – Lizenz auf Sketchfab nicht bestätigt, bleibt draußen, bis Timo sie prüft.
+
+**Nächster Schritt:** Timos Wünsche 10.12. 09:12/09:23 (Straßenfenster, Wiederbeleben 1,5 s, Zombie-Tempo wie CoD, Stamina, Waffenphysik/Laufgeschwindigkeit/Waffenwerte nach CoD, 4 Spieler), danach Figuren (Meshy fertig geriggt, Gangsta Girl 4, neue Zelinne/Kavrina).
+
+---
+
 ## 10.12.2026 (vormittags, 2) – Claude
 
 **Erledigt (Paket 4 „Perks / Serum-Automaten“):** Timos Antworten 10.12.: Automaten verteilt wie bei CoD; Aufpreis zählt nur die Perks, die man gerade hat (nach dem Zubodengehen wieder Grundpreis); Doppelschlag Schaden ×1,5 statt ×2.

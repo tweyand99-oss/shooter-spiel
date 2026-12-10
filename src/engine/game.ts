@@ -50,6 +50,7 @@ export type GameEvent =
   | { kind: 'kauf'; player: number; what: string }
   | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number; rarity?: number }
   | { kind: 'presse'; player: number; phase: PressState['phase']; weapon?: WeaponId }
+  | { kind: 'zlaut'; id: number; zk: ZombieKind; cat: 'schmerz' | 'tod' | 'angriff'; x: number; y: number; z: number }
   | { kind: 'amBoden'; player: number; lost: number }
   | { kind: 'wiederbelebt'; player: number; by: number }
   | { kind: 'ausgeblutet'; player: number }
@@ -273,6 +274,16 @@ export class Game {
     this.hazardView = new HazardView(scene);
     this.dropsView = new DropsView(scene);
     this.effects = new WeaponEffects(scene);
+    // Zombie-Laute (Paket 1.6): der Host meldet sie, der Gast bekommt sie über die Koop-Weitergabe
+    this.zombies.onVoice((z, cat) => {
+      if (this.role === 'gast') return;
+      // Schmerz je Zombie höchstens alle 0,6 s melden (Strahler treffen 15× pro Sekunde)
+      if (cat === 'schmerz') {
+        if (this.now - (this.lastPainLaut.get(z.id) ?? -9) < 0.6) return;
+        this.lastPainLaut.set(z.id, this.now);
+      } else if (cat === 'tod') this.lastPainLaut.delete(z.id);
+      this.emit({ kind: 'zlaut', id: z.id, zk: z.kind, cat, x: Math.round(z.position.x * 10) / 10, y: 0, z: Math.round(z.position.z * 10) / 10 });
+    });
     this.zombies.onScream((z) => {
       this.rounds.hurry(SPECIAL.screamHurry);
       this.emit({ kind: 'schrei', x: z.position.x, z: z.position.z });
@@ -1576,6 +1587,7 @@ export class Game {
     }
   }
   private readonly reviveIcons = new Map<number, THREE.Sprite>();
+  private readonly lastPainLaut = new Map<number, number>();
 
   /** Allein im Spiel (Einzelspieler oder Koop ohne Mitspieler)? */
   private get isSolo(): boolean {
