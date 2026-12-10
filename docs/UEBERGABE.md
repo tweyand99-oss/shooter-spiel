@@ -4,6 +4,21 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (abends) – Claude
+
+**Erledigt (Optik Fabrik „Glutwerk“, Timo 10.12.: „75 % Optik, 25 % Leistung, alles kostenlos“):**
+- 21 fotogescannte Poly-Haven-Modelle (CC0, 6,4 MB) in `public/assets/modelle/`; `src/engine/props.ts` (`placeProps`) lädt sie und setzt sie nach `addDressing` in `factory-map.ts` (Platzierungen in `root.userData.props`). Alle Teile heißen `deko_…`; feste Modelle bekommen eine unsichtbare Box `huelle_…` (Kollision + Navmesh, statt teurer Dreiecks-Kollision). Kistenstapel sind jetzt gescannte Militärkisten, Gullydeckel echte Kanaldeckel, Laufkran in der Gießerei.
+- Renderer: ACES-Farbabbildung, Umgebungslicht aus HDR-Panorama `factory_yard` (PMREM, Stärke 0,3; Himmel bleibt der Farbverlauf), Bloom nur auf Hoch (`QualityPreset.bloom`; auf Mittel zu teuer für Intel UHD – im Software-Test 61 → 8 FPS). Lava/Lampen mit Farbwerten über 1, damit sie leuchten.
+- Fehler behoben: Himmel war auf Niedrig/Mittel schwarz (Sichtweite 60/90 m < Himmelskugel 400 m) – Himmel wird jetzt immer ganz hinten gezeichnet.
+- Neu: `?grafik=niedrig|mittel|hoch` erzwingt eine Stufe (für Vergleichsbilder; `FABRIK_GRAFIK` im Bildertest, Standard hoch).
+- Umgebungslicht wird erst beim Spielstart geladen und ist auf „niedrig“ aus; Bloom nur im Spiel (nicht im Menü). Himmel wird nach allen festen Teilen gezeichnet (verdeckte Bildpunkte kosten nichts).
+- Tests: `__game.setFigure` gibt das Speichern zurück (Tests warten darauf). Bewegungstests laufen mit `grafik=niedrig` und warten 1,5 s statt 0,5 s (Start-Ruckler beim Software-Zeichnen). **Hinweis:** `playwright.config.ts` nutzt `reuseExistingServer` – nach einem abgebrochenen Testlauf läuft oft noch ein alter `vite preview` mit altem Stand; vorher `pkill -f "vite preview"`.
+- Bekannt wackelig (auch auf `main`, geprüft 11.12.): „F4 Bunny-Hopping“ misst gelegentlich 5,95 statt > 6 m/s – Echtzeitmessung, hängt an der Rechnerlast.
+
+**Nicht gemacht / nächster Schritt:** Vorberechnetes Licht (Lightmaps aus Blender) und SSAO fehlen noch – das bringt den größten Schritt Richtung „echt“. Leistung auf Intel UHD noch nicht gemessen (nur Software-Zeichnen im Test); Bloom fällt bei zu wenig FPS mit der Auto-Stufe „niedrig“ weg. Danach: Figuren Crimson Lace / Golden Shoreline riggen, Tankstellen-Karte, sobald Timo die FBX liefert.
+
+---
+
 ## 10.12.2026 (vormittags, 3) – Claude
 
 **Erledigt (Paket 1.6 Zombie-Geräusche):** Timos Sound-Ordner freigegeben. `assets-quelle/sounds/aufbereiten.py` macht aus den 5 CC0-Paketen 113 OGG-Dateien (1,2 MB) in `public/assets/sounds/zombies/` – je Zombie-Art eigene Klangfamilie (Idle, Angriff, Schmerz, Tod; je ≥ 3 Varianten) mit eigener Bearbeitung (Tonhöhe, Filter, Hall, Verzerrung; Lava mit Zisch-Rauschen) – und `src/logic/zombie-sound-list.ts`.

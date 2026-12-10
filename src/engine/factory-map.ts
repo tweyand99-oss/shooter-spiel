@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { PropPlacement } from './props';
 
 /**
  * Fabrik-Karte „Glutwerk“ [T 10.12.: Fabrik/Industriegelände, mittel, 6 Bereiche, ersetzt die Siedlung].
@@ -85,8 +86,10 @@ export function buildFactoryMap(): THREE.Group {
     tor: M('painted_metal_shutter', { metal: true }),
     gitter: M('metal_grate_rusty', { metal: true }),
     holz: M('brown_planks_05'),
-    lava: new THREE.MeshBasicMaterial({ color: 0xff5a14 }),
-    lampe: new THREE.MeshBasicMaterial({ color: 0xfff1c8 }),
+    // Farben über 1 (linear): leuchten mit Bloom, bleiben ohne Bloom kräftig
+    lava: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4a10).multiplyScalar(2.2) }),
+    fensterLicht: new THREE.MeshBasicMaterial({ color: 0xc8b890 }),
+    lampe: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c8).multiplyScalar(1.5) }),
     schiene: new THREE.MeshStandardMaterial({ color: 0x5a5048, metalness: 0.8, roughness: 0.5 }),
   };
 
@@ -175,8 +178,13 @@ export function buildFactoryMap(): THREE.Group {
     box(`deko_lampe_${x}_${z}`, mat.lampe, x, y, z, 1.6, 0.12, 0.5, 2, false);
     box(`deko_lampenschirm_${x}_${z}`, mat.rost, x, y + 0.12, z, 1.8, 0.12, 0.7, 2, false);
   };
-  const crate = (name: string, x: number, z: number, s = 1.2, stack = 1) => {
-    for (let i = 0; i < stack; i++) box(`kiste_${name}_${i}`, mat.holz, x, s / 2 + i * s, z, s, s, s, 1.2);
+  /** Fotogescannte Ausstattung; wird nach dem Aufbau von `placeProps` geladen (root.userData.props). */
+  const props: PropPlacement[] = [];
+  const prop = (p: PropPlacement) => props.push(p);
+  /** Kistenstapel aus gescannten Militärkisten (ca. `stack`·`s` m hoch, als Deckung). */
+  const crate = (_name: string, x: number, z: number, s = 1.2, stack = 1) => {
+    const n = Math.max(1, Math.round((stack * s) / 0.46));
+    for (let i = 0; i < n; i++) prop({ prop: 'wooden_military_crate', x, y: i * 0.46, z, rotY: (i % 2) * 0.08 - 0.04 + x * 0.01, solid: true });
   };
 
   // --- Boden ----------------------------------------------------------------
@@ -201,7 +209,7 @@ export function buildFactoryMap(): THREE.Group {
   // Pförtnerhaus, Lkw und Container als Deckung
   box('pfoertnerhaus', mat.mauer, -16.5, 1.5, -11.5, 6, 3, 6);
   box('pfoertnerhaus_dach', mat.rost, -16.5, 3.1, -11.5, 6.6, 0.2, 6.6);
-  box('deko_pfoertner_fenster', mat.lampe, -13.45, 1.6, -11.5, 0.05, 1, 3, 2, false);
+  box('deko_pfoertner_fenster', mat.fensterLicht, -13.45, 1.6, -11.5, 0.05, 1, 3, 2, false);
   box('lkw_auflieger', mat.container, 6, 1.6, -6, 9, 2.6, 2.5, 3);
   box('lkw_kabine', mat.rost, 0.4, 1.4, -6, 2.2, 2.4, 2.4);
   box('container_hof', mat.container, -9, 1.3, 7, 6, 2.6, 2.4, 3);
@@ -210,10 +218,7 @@ export function buildFactoryMap(): THREE.Group {
   crate('hof_c', 14, 6, 1.2, 1);
   for (const [i, x, z] of [[1, -6, -10], [2, 4, 4], [3, 14, -2]] as const) {
     marker(`gully_${i}`, x, 0, z);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.02, 16), mat.rost);
-    lid.name = `deko_gully_${i}`;
-    lid.position.set(x, 0.015, z);
-    root.add(lid);
+    prop({ prop: 'water_manhole_cover', x, y: 0.03, z, rotY: i });
   }
   marker('spieler_start_1', -2, 0, 0, Math.PI / 2);
   marker('spieler_start_2', 2, 0, 0, -Math.PI / 2);
@@ -366,8 +371,64 @@ export function buildFactoryMap(): THREE.Group {
   fill.name = 'deko_fuelllicht';
   root.add(fill);
 
+  addDressing(prop);
+  root.userData.props = props;
   mergeStatic(root);
   return root;
+}
+
+/** Gescannte Ausstattung je Bereich (Poly Haven, CC0). Nur `solid` versperrt Wege. */
+function addDressing(prop: (p: PropPlacement) => void) {
+  const Q = Math.PI / 2;
+  // Werkhof
+  prop({ prop: 'covered_car', x: -4, y: 0, z: 9, rotY: 1.9, solid: true });
+  prop({ prop: 'metal_trash_can', x: 15, y: 0, z: 14.3, rotY: Math.PI, solid: true });
+  prop({ prop: 'concrete_road_barrier', x: 7.6, y: 0, z: -11.5, rotY: 0.05, solid: true });
+  prop({ prop: 'concrete_road_barrier', x: 9.3, y: 0, z: -11.6, rotY: -0.1, solid: true });
+  prop({ prop: 'concrete_road_barrier', x: -6.5, y: 0, z: 4, rotY: Q, solid: true });
+  prop({ prop: 'barrel_01', x: -12.6, y: 0, z: -13.9, solid: true });
+  prop({ prop: 'barrel_02', x: -12.0, y: 0, z: -13.3, rotY: 1, solid: true });
+  prop({ prop: 'barrel_03', x: -12.8, y: 0, z: -12.7, rotY: 2, solid: true });
+  prop({ prop: 'old_tyre', x: 19.6, y: 0.3, z: 11, rotY: Q });
+  prop({ prop: 'old_tyre', x: 19.6, y: 0.3, z: 11.7, rotY: Q + 0.2 });
+  prop({ prop: 'utility_box_01', x: -19.55, y: 0, z: 11, rotY: Q, solid: true });
+  prop({ prop: 'power_box_01', x: 5, y: 1.3, z: -14.75 });
+  prop({ prop: 'korean_fire_extinguisher_01', x: -13.2, y: 0, z: -7.9, rotY: Q });
+  // Lagerhalle
+  prop({ prop: 'wooden_crate_02', x: -17, y: 0, z: 38.5, rotY: Q, solid: true });
+  prop({ prop: 'wooden_crate_02', x: -17, y: 0.46, z: 38.5, rotY: Q + 0.1 });
+  prop({ prop: 'portable_generator', x: 7, y: 0, z: 25, rotY: -0.4, solid: true });
+  prop({ prop: 'portable_welding_cart', x: 8.8, y: 0, z: 30, rotY: -Q, solid: true });
+  prop({ prop: 'metal_tool_chest', x: -19.5, y: 0, z: 21, rotY: Q, solid: true });
+  prop({ prop: 'cardboard_box_01', x: 4.5, y: 0, z: 18.5, rotY: 0.3 });
+  prop({ prop: 'cardboard_box_01', x: 4.3, y: 0.34, z: 18.6, rotY: 0.9 });
+  prop({ prop: 'metal_jerrycan', x: 3.4, y: 0, z: 18.2, rotY: 0.5 });
+  prop({ prop: 'korean_fire_extinguisher_01', x: 9.6, y: 0, z: 24, rotY: -Q });
+  // Verwaltung
+  prop({ prop: 'korean_fire_extinguisher_01', x: -21, y: 0, z: 33.5, rotY: Math.PI });
+  prop({ prop: 'exterior_aircon_unit', x: -40.35, y: 2.2, z: 25, rotY: -Q });
+  prop({ prop: 'cardboard_box_01', x: -38.5, y: 0, z: 33.6 });
+  // Gießerei
+  prop({ prop: 'overhead_crane', x: 25, y: 9.55, z: 24.5, scale: 1.6, shadow: false });
+  prop({ prop: 'barrel_01', x: 12, y: 0, z: 17, solid: true });
+  prop({ prop: 'barrel_03', x: 12.6, y: 0, z: 17.6, rotY: 1.3, solid: true });
+  prop({ prop: 'barrel_02', x: 11.8, y: 0, z: 18.2, rotY: 0.4, solid: true });
+  prop({ prop: 'propane_tank', x: 38.5, y: 0, z: 16.5 });
+  prop({ prop: 'propane_tank', x: 38.1, y: 0, z: 17.1, rotY: 1 });
+  prop({ prop: 'portable_welding_cart', x: 20, y: 0, z: 43.8, rotY: Math.PI, solid: true });
+  // Kesselhaus
+  prop({ prop: 'metal_tool_chest', x: 39.5, y: 0, z: 48, rotY: -Q, solid: true });
+  prop({ prop: 'portable_generator', x: 12.2, y: 0, z: 58.4, rotY: 0.3, solid: true });
+  prop({ prop: 'metal_jerrycan', x: 13.4, y: 0, z: 59.1 });
+  prop({ prop: 'power_box_01', x: 25, y: 1.4, z: 59.75, rotY: Math.PI });
+  prop({ prop: 'power_box_01', x: 26, y: 1.4, z: 59.75, rotY: Math.PI });
+  // Verladebahnhof
+  prop({ prop: 'concrete_road_barrier', x: 36, y: 0, z: 0, solid: true });
+  prop({ prop: 'concrete_road_barrier', x: 44, y: 0, z: 0.6, rotY: 0.15, solid: true });
+  prop({ prop: 'barrel_02', x: 52, y: 0, z: 13.2, solid: true });
+  prop({ prop: 'barrel_01', x: 52.6, y: 0, z: 12.5, rotY: 2, solid: true });
+  prop({ prop: 'metal_trash_can', x: 24, y: 0, z: 14.3, rotY: Math.PI, solid: true });
+  prop({ prop: 'old_tyre', x: 54.6, y: 0.3, z: -12, rotY: -Q });
 }
 
 /**

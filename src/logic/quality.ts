@@ -6,12 +6,14 @@ export interface QualityPreset {
   shadowMapSize: number;
   drawDistance: number;
   maxDecals: number;
+  /** Leuchten (Bloom) für Lava und Lampen – kostet einen zusätzlichen Durchgang. */
+  bloom: boolean;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  niedrig: { pixelRatio: 0.75, shadows: false, shadowMapSize: 0, drawDistance: 60, maxDecals: 20 },
-  mittel: { pixelRatio: 1.0, shadows: true, shadowMapSize: 512, drawDistance: 90, maxDecals: 60 },
-  hoch: { pixelRatio: 1.0, shadows: true, shadowMapSize: 1024, drawDistance: 120, maxDecals: 150 },
+  niedrig: { pixelRatio: 0.75, shadows: false, shadowMapSize: 0, drawDistance: 60, maxDecals: 20, bloom: false },
+  mittel: { pixelRatio: 1.0, shadows: true, shadowMapSize: 512, drawDistance: 90, maxDecals: 60, bloom: false },
+  hoch: { pixelRatio: 1.0, shadows: true, shadowMapSize: 1024, drawDistance: 120, maxDecals: 150, bloom: true },
 };
 
 const ORDER: QualityLevel[] = ['niedrig', 'mittel', 'hoch'];
