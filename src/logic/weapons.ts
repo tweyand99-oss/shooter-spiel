@@ -1,8 +1,9 @@
 import type { Vec3 } from './vec3';
 import { normalize } from './vec3';
+import { upgradeMods, RARITY_DAMAGE, type AmmoType } from './arsenal';
 
 /** Alle Waffen; die Reihenfolge ist zugleich der Index im Netzprotokoll (nur hinten anhängen!). */
-export const WEAPON_IDS = ['pistole', 'revolver', 'hornisse', 'smg', 'brummer', 'funke', 'sturmgewehr', 'hammerschlag', 'feldkarabiner', 'schrotflinte', 'zwilling', 'maehdrescher', 'kettensaege', 'sturmglocke', 'langer_atem', 'habicht', 'bolzer', 'kanonenrohr', 'blitzspule', 'frostrahler', 'schwerkraft', 'lavawerfer'] as const;
+export const WEAPON_IDS = ['pistole', 'revolver', 'hornisse', 'smg', 'brummer', 'funke', 'sturmgewehr', 'hammerschlag', 'feldkarabiner', 'schrotflinte', 'zwilling', 'maehdrescher', 'kettensaege', 'sturmglocke', 'langer_atem', 'habicht', 'bolzer', 'kanonenrohr', 'blitzspule', 'frostrahler', 'schwerkraft', 'lavawerfer', 'flammenwerfer', 'nagelpistole', 'sprengbolzen', 'granatwerfer', 'schienenkanone'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
 /**
  * Trefferzonen. `koerper` = Schaden ohne Zone (Explosion, Brand, Strahler) mit Faktor 1.
@@ -10,8 +11,11 @@ export type WeaponId = (typeof WEAPON_IDS)[number];
  */
 export type HitZone = 'kopf' | 'brust' | 'bauch' | 'koerper' | 'arm' | 'bein';
 export type WeaponClass = 'pistole' | 'mp' | 'gewehr' | 'schrot' | 'lmg' | 'scharf' | 'spezial' | 'wunder';
-/** treffer = Strahl (ggf. Durchschlag), explosiv = Flächenschaden, kette = Kettenblitz, kegel = Strahler, wirbel = Schwerkraft-Wirbel. */
-export type FireMode = 'treffer' | 'explosiv' | 'kette' | 'kegel' | 'wirbel';
+/**
+ * treffer = Strahl (ggf. Durchschlag), explosiv = Flächenschaden, kette = Kettenblitz, kegel = Strahler, wirbel = Schwerkraft-Wirbel,
+ * haftbolzen = Bolzen bleibt stecken und explodiert nach `fuse` s, bogen = Granate im Bogenflug, schiene = aufladen, dann durchschlagender Strahl.
+ */
+export type FireMode = 'treffer' | 'explosiv' | 'kette' | 'kegel' | 'wirbel' | 'haftbolzen' | 'bogen' | 'schiene';
 
 export interface WeaponStats {
   damage: number;
@@ -37,6 +41,14 @@ export interface WeaponStats {
   effect?: 'frost' | 'brand';
   /** Unendliche Reserve (Standardpistole). */
   infinite?: boolean;
+  /** Nur an der Spezialwaffen-Station, nie in der Kiste. */
+  station?: boolean;
+  /** Haftbolzen: Zündzeit in s. */
+  fuse?: number;
+  /** Schiene: Aufladezeit in s. */
+  charge?: number;
+  /** Bogen: Abschussgeschwindigkeit in m/s. */
+  launch?: number;
   /** Vorbild für Feuerrate, Magazin, Reserve, Nachladen (nur Doku, nie im Spiel anzeigen). */
   model?: string;
 }
@@ -70,6 +82,12 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // F3: Vorher 40 Schuss/min (1,5 s Pause) – fühlte sich wie Nachladen nach jedem Schuss an.
   schwerkraft: { damage: 0, pellets: 1, rpm: 100, mag: 3, reserve: 15, reloadSec: 3.2, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'wirbel', automatic: false, model: 'Gersh Device' },
   lavawerfer: { damage: 40, pellets: 1, rpm: 900, mag: 120, reserve: 360, reloadSec: 3.5, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'kegel', automatic: true, cone: { range: 7, deg: 22 }, effect: 'brand', model: 'Flammenwerfer' },
+  // Spezialwaffen-Station (Paket 2B): etwa gleich stark (Schaden je Sekunde ≈ 1.000–1.500 auf ein Ziel), Preis nach Handhabung [T/C].
+  flammenwerfer: { damage: 70, pellets: 1, rpm: 900, mag: 100, reserve: 300, reloadSec: 3.0, spreadDeg: 0, tier: 2, class: 'spezial', mode: 'kegel', automatic: true, cone: { range: 6, deg: 20 }, effect: 'brand', station: true },
+  nagelpistole: { damage: 110, pellets: 1, rpm: 800, mag: 50, reserve: 250, reloadSec: 2.2, spreadDeg: 2.5, tier: 2, class: 'spezial', mode: 'treffer', automatic: true, pierce: 1, station: true },
+  sprengbolzen: { damage: 1000, pellets: 1, rpm: 70, mag: 4, reserve: 24, reloadSec: 2.6, spreadDeg: 0.3, tier: 3, class: 'spezial', mode: 'haftbolzen', automatic: false, splash: 3.5, fuse: 1, station: true },
+  granatwerfer: { damage: 1100, pellets: 1, rpm: 60, mag: 6, reserve: 24, reloadSec: 3.4, spreadDeg: 0, tier: 3, class: 'spezial', mode: 'bogen', automatic: false, splash: 4.5, launch: 28, station: true },
+  schienenkanone: { damage: 2600, pellets: 1, rpm: 50, mag: 5, reserve: 25, reloadSec: 3.0, spreadDeg: 0, tier: 3, class: 'spezial', mode: 'schiene', automatic: false, pierce: 99, charge: 0.6, station: true },
 };
 
 /** Hauptwaffe je Klasse (an ihr wird die Zielkurve mit ±1 Schuss gemessen, die übrigen mit ±2). */
@@ -130,6 +148,11 @@ export const WEAPON_NAMES: Record<WeaponId, string> = {
   frostrahler: 'Frost-Strahler',
   schwerkraft: 'Schwerkraft-Kanone',
   lavawerfer: 'Lava-Werfer',
+  flammenwerfer: 'Flammenwerfer',
+  nagelpistole: 'Nagelpistole',
+  sprengbolzen: 'Sprengbolzen-Armbrust',
+  granatwerfer: 'Granatwerfer',
+  schienenkanone: 'Schienenkanone',
 };
 
 /** Automatische Waffen feuern bei gehaltener Taste weiter. */
@@ -161,24 +184,57 @@ export function headshotsToKill(id: WeaponId, hp: number): number {
 /** Magazin, Reserve, Feuerrate und Nachladen einer getragenen Waffe. */
 export class WeaponState {
   readonly id: WeaponId;
-  readonly stats: WeaponStats;
-  /** Aufrüst-Stufe der Schlackepresse (0 = nicht aufgerüstet; Paket 2B). */
-  upgrade = 0;
+  /** Grundwerte ohne Aufrüstung/Seltenheit. */
+  readonly base: WeaponStats;
+  private _upgrade = 0;
+  private _rarity = 0;
+  private cached: WeaponStats;
+  /** Munitionsart aus der Waffen-Werkstatt (Paket 2B). */
+  ammoType: AmmoType | null = null;
+  /** Zeitpunkt der letzten ausgelösten Munitionsart (Abklingzeit je Waffe). */
+  lastProc = -Infinity;
+  /** Liegt gerade in der Schlackepresse (nicht benutzbar). */
+  inPress = false;
   ammo: number;
   reserve: number;
   reloading = false;
   private reloadEnd = 0;
   private lastShot = -Infinity;
 
-  constructor(id: WeaponId) {
+  constructor(id: WeaponId, upgrade = 0, rarity = 0) {
     this.id = id;
-    this.stats = WEAPONS[id];
+    this.base = WEAPONS[id];
+    this._upgrade = upgrade;
+    this._rarity = rarity;
+    this.cached = this.compute();
     this.ammo = this.stats.mag;
     this.reserve = this.stats.infinite ? Infinity : this.stats.reserve;
   }
 
+  /** Wirksame Werte: Grundwerte × Aufrüstung × Seltenheit. */
+  get stats(): WeaponStats { return this.cached; }
+  /** Aufrüst-Stufe der Schlackepresse (0–3). */
+  get upgrade(): number { return this._upgrade; }
+  set upgrade(v: number) { this._upgrade = v; this.cached = this.compute(); }
+  /** Seltenheit 0 (Grau) bis 4 (Orange). */
+  get rarity(): number { return this._rarity; }
+  set rarity(v: number) { this._rarity = v; this.cached = this.compute(); }
+
+  private compute(): WeaponStats {
+    const m = upgradeMods(this._upgrade);
+    const b = this.base;
+    return {
+      ...b,
+      damage: Math.round(b.damage * m.damage * RARITY_DAMAGE[this._rarity]),
+      mag: Math.ceil(b.mag * m.mag),
+      reserve: Math.ceil(b.reserve * m.reserve),
+      reloadSec: b.reloadSec * m.reload,
+      rpm: b.rpm * m.rpm,
+    };
+  }
+
   tryFire(nowSec: number): boolean {
-    if (this.reloading || this.ammo <= 0) return false;
+    if (this.inPress || this.reloading || this.ammo <= 0) return false;
     if (nowSec - this.lastShot < 60 / this.stats.rpm - 1e-9) return false;
     this.ammo--;
     this.lastShot = nowSec;

@@ -158,6 +158,11 @@ export function buildGrayboxMap(): THREE.Group {
   marker('wandkauf_schrotflinte', 5.85, 0, -14, -Math.PI / 2); // Haus links, Ostwand innen
   marker('wandkauf_sturmgewehr', -5.85, 0, 12, Math.PI / 2); // Haus rechts, Westwand innen
   marker('wandkauf_schlachtermesser', 5.85, 0, 14, -Math.PI / 2); // Haus rechts, Ostwand innen
+  // Stationen (Paket 2B): Westen an der Straße (Ostende), der Rest hinter den Türen
+  marker('station_weste', 19.4, 0, -3, -Math.PI / 2); // Straße, Ostende an der Mauer
+  marker('station_spezial', -3.5, 0, -8.6, Math.PI); // Haus links, an der Front innen
+  marker('station_werkstatt', 0, 0, -17.4, 0); // Haus links, hinten zwischen den Fenstern
+  marker('station_presse', 0, 0, 17.2, Math.PI); // Haus rechts, hinten
 
   return root;
 }

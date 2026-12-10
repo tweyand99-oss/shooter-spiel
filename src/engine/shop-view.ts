@@ -79,8 +79,57 @@ export function buildShopView(data: MapData): THREE.Group {
     g.add(crate, stripe);
     root.add(g);
   }
+  for (const [i, st] of data.stations.entries()) {
+    const look = STATION_LOOK[st.kind];
+    if (!look) continue;
+    const g = new THREE.Group();
+    g.name = `deko_station_${st.kind}_${i}`;
+    g.position.set(st.pos.x, 0, st.pos.z);
+    g.rotation.y = st.rot;
+    const [w, h, d] = look.size;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: look.color }));
+    body.position.set(0, h / 2, 0);
+    body.castShadow = true;
+    // leuchtender Streifen vorn (zeigt zum Spieler, lokale +Z)
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.08, 0.02), new THREE.MeshBasicMaterial({ color: look.glow }));
+    glow.name = `deko_station_${st.kind}_glut`;
+    glow.position.set(0, h * 0.62, d / 2 + 0.011);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.28), new THREE.MeshBasicMaterial({ map: labelTexture(look.label, look.text), transparent: true }));
+    sign.position.set(0, Math.max(h, 1.2) + 0.32, d / 2);
+    g.add(body, glow, sign);
+    root.add(g);
+  }
   return root;
 }
+
+/** Schild mit Kreideschrift für eine Station. */
+function labelTexture(text: string, color: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(20,16,14,0.85)';
+  g.fillRect(0, 0, 256, 64);
+  g.strokeStyle = color;
+  g.lineWidth = 4;
+  g.strokeRect(3, 3, 250, 58);
+  g.fillStyle = color;
+  g.font = 'bold 26px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 128, 33);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Platzhalter je Station (Paket 2B): Maße, Farbe, Leuchtfarbe, Schild. */
+const STATION_LOOK: Record<string, { size: [number, number, number]; color: number; glow: number; label: string; text: string }> = {
+  spezial: { size: [1.6, 1.5, 0.35], color: 0x2e2a26, glow: 0xff6a1a, label: 'Spezialwaffen', text: '#ffb07a' },
+  weste: { size: [1.2, 1.7, 0.35], color: 0x26303a, glow: 0x4aa8ff, label: 'Westen', text: '#9cc7ff' },
+  presse: { size: [1.3, 1.9, 1.0], color: 0x3a3330, glow: 0xff4a10, label: 'Schlackepresse', text: '#ff9a5a' },
+  werkstatt: { size: [1.7, 0.95, 0.75], color: 0x4a3626, glow: 0xffd34a, label: 'Waffen-Werkstatt', text: '#ffd34a' },
+};
 
 export function disposeShopView(root: THREE.Group) {
   root.removeFromParent();

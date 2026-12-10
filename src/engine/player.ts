@@ -1,3 +1,4 @@
+import type { Vest } from '../logic/vest';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PlayerInput } from '../logic/input-map';
 import { GRAVITY, type PhysicsWorld } from './physics';
@@ -31,6 +32,8 @@ export class Player {
   yaw = 0; // 0 = Blick nach −Z
   pitch = 0;
   health: number = MOVE.maxHealth;
+  /** Getragene Weste (Paket 2B), `null` = keine. */
+  vest: Vest | null = null;
   crouched = false;
   sliding = false;
   grounded = false;
@@ -118,7 +121,7 @@ export class Player {
       this.vel.z = this.slideDir.z * speed;
       if (this.slideLeft <= 0) this.sliding = false; // bleibt danach geduckt
     } else {
-      let speed: number = this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk;
+      let speed: number = (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1);
       // In der Luft (und im Absprung-Bild) bleibt der Schwung erhalten, aber nie über Sprinttempo.
       const air = !this.grounded || jumpedNow;
       if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint));
@@ -198,8 +201,12 @@ export class Player {
     this.vel.z += (dz / l) * speed;
   }
 
-  takeDamage(n: number): void {
+  /**
+   * Schaden nehmen. Eine getragene Weste fängt anteilig ab (Paket 2B), außer `ignoreVest` (Lava).
+   */
+  takeDamage(n: number, ignoreVest = false): void {
     if (this.dead || n <= 0) return;
+    if (this.vest && !ignoreVest) n = this.vest.absorb(n);
     this.health = Math.max(0, this.health - n);
     this.lastDamageAt = this.clock;
   }

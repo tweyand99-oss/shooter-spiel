@@ -3,7 +3,8 @@ import { WEAPONS, WEAPON_IDS, CLASS_MAIN, KILL_TARGETS, KILL_TARGET_ROUNDS, head
 import { zombieHealth } from '../../src/logic/rounds';
 
 // Strahler und Wirbel haben keine „Schüsse bis Kill“ (Dauerschaden bzw. Sog) – nicht in der Kurve.
-const CURVE_WEAPONS = WEAPON_IDS.filter((id) => WEAPONS[id].mode !== 'kegel' && WEAPONS[id].mode !== 'wirbel');
+// Stations-Waffen werden über Schaden je Sekunde verglichen (eigener Test unten).
+const CURVE_WEAPONS = WEAPON_IDS.filter((id) => !WEAPONS[id].station && WEAPONS[id].mode !== 'kegel' && WEAPONS[id].mode !== 'wirbel');
 
 test.each(CURVE_WEAPONS)('Zielkurve: %s', (id) => {
   const st = WEAPONS[id];
@@ -37,4 +38,16 @@ test('Reichweite: voll bis R1, linear bis Mindestanteil, Scharfschütze ohne Abf
   expect(falloffFactor('schrot', 18)).toBe(0.25);
   expect(falloffFactor('scharf', 200)).toBe(1);
   expect(falloffFactor('wunder', 200)).toBe(1);
+});
+
+test('Stations-Waffen sind etwa gleich stark (Schaden je Sekunde auf ein Ziel innerhalb ±40 %)', () => {
+  const ids = WEAPON_IDS.filter((id) => WEAPONS[id].station);
+  expect(ids).toHaveLength(5);
+  const dps = ids.map((id) => {
+    const st = WEAPONS[id];
+    const cycle = 60 / st.rpm + (st.charge ?? 0);
+    return st.damage * st.pellets / cycle;
+  });
+  const mean = dps.reduce((a, b) => a + b, 0) / dps.length;
+  for (const [i, d] of dps.entries()) expect(Math.abs(d - mean) / mean, ids[i]).toBeLessThan(0.4);
 });

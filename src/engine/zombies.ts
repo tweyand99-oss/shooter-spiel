@@ -85,6 +85,9 @@ export class Zombie {
   slowFactor = 1;
   /** Brand: Schaden pro Sekunde, Restdauer, Schütze. */
   burnLeft = 0;
+  /** Munitionsart Verwirrung: kämpft so lange gegen andere Zombies statt gegen Spieler. */
+  confusedLeft = 0;
+  confusedBy = -1;
   burnDps = 0;
   burnBy = -1;
   /** Zeit im Kern eines Schwerkraft-Wirbels. */
@@ -188,6 +191,13 @@ export class ZombieSystem {
     this.applySpeed(z);
   }
 
+  /** Verwirrung (Munitionsart, Paket 2B): `sec` Sekunden lang greift der Zombie andere Zombies an. */
+  confuse(z: Zombie, sec: number, byPlayer: number) {
+    if (z.state === 'tot' || z.kind === 'boss') return;
+    z.confusedLeft = Math.max(z.confusedLeft, sec);
+    z.confusedBy = byPlayer;
+  }
+
   /** Brand: `dps` Schaden pro Sekunde für `sec` Sekunden; Kill zählt für `byPlayer`. */
   burn(z: Zombie, dps: number, sec: number, byPlayer: number) {
     if (z.state === 'tot') return;
@@ -211,6 +221,30 @@ export class ZombieSystem {
       z.burnLeft -= dt;
       this.hit(z, 'koerper', z.burnDps * t, z.burnBy);
       if (z.burnLeft <= 0) { z.burnLeft = 0; z.burnDps = 0; }
+    }
+    if (z.confusedLeft > 0) z.confusedLeft = Math.max(0, z.confusedLeft - dt);
+  }
+
+  /** Verwirrter Zombie: zum nächsten anderen Zombie laufen und ihn schlagen (Kill zählt für den Schützen). */
+  private thinkConfused(z: Zombie, dt: number) {
+    let best: Zombie | null = null;
+    let bd = Infinity;
+    for (const o of this.list) {
+      if (o === z || o.state === 'tot' || o.confusedLeft > 0) continue;
+      const d = Math.hypot(o.position.x - z.position.x, o.position.z - z.position.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (!best) { z.agent?.resetMoveTarget(); return; }
+    z.retargetTimer -= dt;
+    if (bd > ATTACK.range * 0.8 && z.retargetTimer <= 0) {
+      z.agent?.requestMoveTarget(best.position);
+      z.retargetTimer = 0.25;
+    }
+    if (bd <= ATTACK.range && z.attackCooldown <= 0) {
+      this.face(z, best.position);
+      z.attackCooldown = 1;
+      // ein Schlag nimmt 20 % der LP (Boss nur wenig: die Obergrenze je Treffer gilt dort nicht, also 3 %)
+      this.hit(best, 'koerper', best.maxHp * (best.kind === 'boss' ? 0.03 : 0.2), z.confusedBy);
     }
   }
 
@@ -507,6 +541,7 @@ export class ZombieSystem {
         break;
       }
       case 'jagt': {
+        if (z.confusedLeft > 0) { this.thinkConfused(z, dt); break; }
         if (!nearest) { z.agent?.resetMoveTarget(); break; }
         // Läuft er auf ein geschlossenes Fenster zu? Dann erst Bretter runter.
         for (const b of this.barricades) {

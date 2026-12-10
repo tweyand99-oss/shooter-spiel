@@ -103,9 +103,10 @@ test('Streuung bleibt innerhalb von spreadDeg, Schrot liefert 8 Richtungen', () 
   }
 });
 
-test('22 Waffen: 18 normale und 4 Wunderwaffen', () => {
-  expect(WEAPON_IDS.length).toBe(22);
-  expect(new Set(WEAPON_IDS).size).toBe(22);
+test('27 Waffen: 18 normale, 4 Wunderwaffen, 5 Stations-Waffen', () => {
+  expect(WEAPON_IDS.length).toBe(27);
+  expect(new Set(WEAPON_IDS).size).toBe(27);
+  expect(WEAPON_IDS.filter((id) => WEAPONS[id].station)).toEqual(['flammenwerfer', 'nagelpistole', 'sprengbolzen', 'granatwerfer', 'schienenkanone']);
   expect(Object.keys(WEAPONS).sort()).toEqual([...WEAPON_IDS].sort());
   expect(WEAPON_IDS.filter(isWonder)).toEqual(['blitzspule', 'frostrahler', 'schwerkraft', 'lavawerfer']);
   for (const id of WEAPON_IDS) expect(isWonder(id)).toBe(WEAPONS[id].tier === 4);
@@ -126,4 +127,23 @@ test('Feuerarten laut Plan', () => {
   expect(WEAPONS.frostrahler).toMatchObject({ mode: 'kegel', effect: 'frost', automatic: true, cone: { range: 9, deg: 14 } });
   expect(WEAPONS.lavawerfer).toMatchObject({ mode: 'kegel', effect: 'brand', cone: { range: 7, deg: 22 } });
   expect(WEAPONS.schwerkraft.mode).toBe('wirbel');
+});
+
+test('Aufrüsten und Seltenheit wirken multiplikativ auf die wirksamen Werte', () => {
+  const w = new WeaponState('smg');
+  expect(w.stats.damage).toBe(90);
+  w.upgrade = 1;
+  expect(w.stats).toMatchObject({ damage: 180, mag: 45, reserve: 240 });
+  w.upgrade = 3;
+  w.rarity = 4;
+  expect(w.stats.damage).toBe(90 * 4 * 2.5); // ×10
+  expect(w.stats.reloadSec).toBeCloseTo(2.0 * 0.85);
+  expect(w.stats.rpm).toBeCloseTo(750 * 1.15);
+  expect(w.base.damage).toBe(90);
+});
+
+test('Waffe in der Schlackepresse schießt nicht', () => {
+  const w = new WeaponState('smg');
+  w.inPress = true;
+  expect(w.tryFire(0)).toBe(false);
 });

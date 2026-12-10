@@ -29,6 +29,11 @@ export const WEAPON_SHAPES: Record<WeaponId, Shape> = {
   frostrahler: { len: 0.6, h: 0.14, color: 0xcfe3f0, features: ['tank', 'rippen'], glow: 0x9ff0ff },
   schwerkraft: { len: 0.55, h: 0.16, color: 0x2a1f3a, features: ['spule', 'rohr'], glow: 0xb06aff },
   lavawerfer: { len: 0.65, h: 0.14, color: 0x3a2a22, features: ['tank'], glow: 0xff6a1a },
+  flammenwerfer: { len: 0.7, h: 0.14, color: 0x4a3a28, features: ['tank', 'rohr'], glow: 0xff8a2a },
+  nagelpistole: { len: 0.36, h: 0.13, color: 0xc8a020, features: ['magazin'] },
+  sprengbolzen: { len: 0.6, h: 0.1, color: 0x3a3028, features: ['bogen', 'kolben'], glow: 0xff3a2a },
+  granatwerfer: { len: 0.6, h: 0.16, color: 0x3a4a2e, features: ['trommelmag', 'rohr'] },
+  schienenkanone: { len: 0.9, h: 0.14, color: 0x2a3040, features: ['spule', 'rippen'], glow: 0x6ab8ff },
 };
 
 /** Baut ein Platzhalter-Waffenmodell, Mündung bei z = −len. */

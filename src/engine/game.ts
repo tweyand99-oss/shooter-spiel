@@ -6,7 +6,9 @@ import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
 import { MysteryBox, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mystery-box';
-import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, type WallItem } from '../logic/shop';
+import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, stationAction, workshopOffers, type WallItem } from '../logic/shop';
+import { STATION_WEAPONS, PRESS_WORK_SEC, PRESS_PICKUP_SEC, pressCost, upgradedName, rollRarity, tryProc, AMMO_TYPES, AMMO_EFFECT, RARITY_NAMES, RARITY_COLORS, AMMO_TYPE_NAMES, type AmmoType } from '../logic/arsenal';
+import { Vest, VEST_TIERS, vestAction } from '../logic/vest';
 import { buildShopView, wallItemName } from './shop-view';
 import type { Vec3 } from '../logic/vec3';
 import type { Level } from './map-loader';
@@ -25,7 +27,7 @@ import { DropsView } from './drops-view';
 import { SPECIAL_ROUNDS } from '../logic/special-rounds';
 import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
 import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
-import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, type NetMsg } from '../logic/net-protocol';
+import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg } from '../logic/net-protocol';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
@@ -41,7 +43,8 @@ export type GameEvent =
   | { kind: 'spielerTreffer'; player: number; dmg: number; by?: ZombieKind }
   | { kind: 'brett'; id: string; boards: number }
   | { kind: 'kauf'; player: number; what: string }
-  | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number }
+  | { kind: 'kiste'; state: BoxState['phase']; weapon?: WeaponId; spot: number; owner: number; rarity?: number }
+  | { kind: 'presse'; player: number; phase: PressState['phase']; weapon?: WeaponId }
   | { kind: 'stoss'; player: number; dx: number; dz: number }
   | { kind: 'runde'; round: number; type: RoundType }
   | { kind: 'nachladen'; player: number }
@@ -50,7 +53,7 @@ export type GameEvent =
   | { kind: 'panzer'; part: 'helm' | 'weste' }
   | { kind: 'stampfer'; x: number; z: number }
   | { kind: 'boss'; round: number }
-  | { kind: 'effekt'; type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen'; points: number[]; player: number; weapon: WeaponId }
+  | { kind: 'effekt'; type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen' | 'bogen' | 'bolzen' | 'schiene'; points: number[]; player: number; weapon: WeaponId }
   | { kind: 'gefahr'; hazard: 'saeure' | 'brand'; x: number; z: number; ttl: number }
   | { kind: 'drop'; action: 'neu' | 'weg' | 'genommen'; id: number; drop?: Drop; by?: number; name?: string };
 
@@ -75,6 +78,10 @@ export interface Slot {
   butcher: boolean;
   /** Kaufen per „E halten“. */
   hold: HoldBuy;
+  /** Auswahl an Stationen mit mehreren Angeboten (Spezialwaffen, Westen, Werkstatt); Wechseltaste blättert. */
+  stationSel: number;
+  /** Auftrag in der Schlackepresse (Paket 2B). */
+  press: PressState;
   connected: boolean;
   /** Koop-Host: Figur des Gastes, Lage kommt vom Netz. */
   remote: boolean;
@@ -85,6 +92,15 @@ export interface BoxState {
   timer: number;
   owner: number;
   weapon: WeaponId | null;
+  /** Seltenheit der angebotenen Waffe (Paket 2B, zufällig nach BO7-Gewichten). */
+  rarity?: number;
+}
+
+/** Schlackepresse je Spieler: leer → arbeitet (5 s) → fertig (20 s abholbar, sonst weg). */
+export interface PressState {
+  phase: 'leer' | 'arbeitet' | 'fertig';
+  timer: number;
+  weapon: WeaponState | null;
 }
 
 export interface HudState {
@@ -110,6 +126,9 @@ export interface HudState {
   promptAfford: boolean;
   /** Fortschritt beim „E halten“ (0–1). */
   holdProgress: number;
+  /** Farbe des Waffennamens (Seltenheit) und Munitionsart (Paket 2B). */
+  weaponColor?: string;
+  ammoType?: string;
   /** Höchstes Leben (für die Lebensleiste). */
   maxHealth: number;
   /** Weste: Stufe 1–3 und Füllstand 0–1 (Paket 2B; fehlt = keine Weste). */
@@ -119,7 +138,11 @@ export interface HudState {
 }
 
 /** Kaufziel in Reichweite. */
-interface ShopTarget { key: string; text: string; cost: number | null; wall?: WallItem; ammoBox?: boolean }
+interface ShopTarget {
+  key: string; text: string; cost: number | null; wall?: WallItem; ammoBox?: boolean;
+  /** Station (Paket 2B) und ob die Wechseltaste dort durch die Angebote blättert. */
+  station?: string; selectable?: boolean;
+}
 
 const PAD_NAMES: Record<number, string> = {
   0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'Back', 9: 'Start', 10: 'L3', 11: 'R3', 12: '▲', 13: '▼', 14: '◀', 15: '▶',
@@ -311,7 +334,7 @@ export class Game {
     const player = new Player(this.physics, start);
     player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
     const slot: Slot = {
-      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), connected: true,
+      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, connected: true,
       remote: this.role === 'host' && index !== this.localIndex,
     };
     this.slots[index] = slot;
@@ -436,6 +459,8 @@ export class Game {
     this.zombies.update(dt, active.map((s) => s.player));
     this.hazardView.sync(this.zombies.hazards.list);
     this.dropsView.sync(this.drops.drops, dt);
+    this.updatePresses(dt);
+    this.updatePending(dt);
     this.updateBox(dt);
 
     // Spiel vorbei, wenn alle verbundenen Spieler tot sind
@@ -512,7 +537,10 @@ export class Game {
     return {
       health: s.player.health,
       dead: s.player.dead,
-      weapon: WEAPON_NAMES[w.id],
+      weapon: w.inPress ? 'In der Schlackepresse …' : this.weaponLabel(w),
+      weaponColor: w.rarity > 0 ? RARITY_COLORS[w.rarity] : w.upgrade > 0 ? '#ffb040' : undefined,
+      ammoType: w.ammoType ? AMMO_TYPE_NAMES[w.ammoType] : undefined,
+      vest: s.player.vest ? { tier: s.player.vest.tier, frac: s.player.vest.frac } : undefined,
       ammo: w.ammo,
       reserve: w.reserve,
       reloading: w.reloading,
@@ -576,6 +604,10 @@ export class Game {
           p: [s.player.position.x, s.player.position.y, s.player.position.z] as [number, number, number],
           yaw: s.player.yaw, pitch: s.player.pitch, hp: s.player.health, crouched: s.player.crouched,
           weapons: s.weapons.map((x) => x.id), held: s.held, ammo: w.ammo, reserve: w.reserve,
+          mods: s.weapons.map((x) => packMods(x.upgrade, x.rarity, x.inPress)),
+          ammoTypes: s.weapons.map((x) => (x.ammoType ? AMMO_TYPES.indexOf(x.ammoType) + 1 : 0)),
+          vest: s.player.vest?.tier ?? 0,
+          vestDur: s.player.vest?.durability ?? 0,
         };
       }),
       zombies: this.zombies.list.map((z) => ({
@@ -625,6 +657,21 @@ export class Game {
         ls.held = held;
         this.view.setWeapon(ls.weapons[ls.held].id);
       }
+      // Aufrüstung, Seltenheit, Presse, Munitionsart (Paket 2B)
+      ls.weapons.forEach((x, i) => {
+        const mods = unpackMods(me.mods?.[i] ?? 0);
+        if (x.upgrade !== mods.upgrade) x.upgrade = mods.upgrade;
+        if (x.rarity !== mods.rarity) x.rarity = mods.rarity;
+        x.inPress = mods.inPress;
+        const at = me.ammoTypes?.[i] ?? 0;
+        x.ammoType = at > 0 ? AMMO_TYPES[at - 1] : null;
+      });
+      const tier = me.vest ?? 0;
+      if (tier === 0) ls.player.vest = null;
+      else {
+        if (!ls.player.vest || ls.player.vest.tier !== tier) ls.player.vest = new Vest(tier as 1 | 2 | 3);
+        ls.player.vest.durability = me.vestDur ?? 0;
+      }
       const w = ls.weapons[ls.held];
       if (w) { w.ammo = me.ammo; w.reserve = me.reserve; }
     }
@@ -649,11 +696,22 @@ export class Game {
           b.phase = phase;
           b.weapon = (data.weapon as WeaponId) ?? null;
           b.owner = owner;
+          b.rarity = Number(data.rarity ?? 0);
           b.timer = phase === 'dreht' ? BOX_SPIN_SEC : phase === 'angebot' ? BOX_TAKE_SEC : 3;
           if (phase === 'bereit') this.resetBox(i);
           if (phase === 'angebot' && b.weapon) this.setBoxWeapon(i, b.weapon);
         }
         if (phase === 'bereit' && owner < 0) this.placeBox();
+        break;
+      }
+      case 'presse': {
+        // Gast: Zustand der Presse nur für den Hinweis (Waffe und Stufe kommen mit dem Schnappschuss)
+        const sl = this.slots[Number(data.player)];
+        if (sl) {
+          sl.press.phase = data.phase as PressState['phase'];
+          sl.press.timer = sl.press.phase === 'arbeitet' ? PRESS_WORK_SEC : sl.press.phase === 'fertig' ? PRESS_PICKUP_SEC : 0;
+          sl.press.weapon = sl.press.phase === 'leer' ? null : sl.weapons.find((x) => x.id === data.weapon) ?? null;
+        }
         break;
       }
       case 'kauf':
@@ -705,14 +763,18 @@ export class Game {
       const w = s.weapons[s.held];
       w.update(this.now);
       s.hold.update(inp.isDown('benutzen'), dt, this.shopTarget(s)?.key ?? null); // nur Anzeige, gekauft wird beim Host
+      if (s.press.phase !== 'leer') s.press.timer = Math.max(0, s.press.timer - dt);
       s.meleeCooldown -= dt;
       if (inp.pressed('nahkampf') && s.meleeCooldown <= 0) {
         s.meleeCooldown = s.butcher ? BUTCHER_KNIFE.cooldownSec : MELEE.cooldownSec;
         const d = this.aimDirRaw(s);
         s.player.push(d.x, d.z, MELEE.lunge); // Ausfallschritt lokal, Treffer rechnet der Host
       }
-      if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
-        s.held = (s.held + 1) % s.weapons.length;
+      if (inp.pressed('waffeWechseln') && this.shopTarget(s)?.selectable) {
+        s.stationSel++; // Auswahl an der Station (der Host zählt mit)
+        this.shopCache.delete(s.index);
+      } else if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
+        s.held = this.nextHeld(s);
         this.localSwitchGraceUntil = this.now + LOCAL_SWITCH_GRACE_SEC;
         this.view.setWeapon(s.weapons[s.held].id);
       } else {
@@ -759,10 +821,18 @@ export class Game {
     w.update(this.now);
     s.meleeCooldown -= dt;
 
+    if (inp.pressed('waffeWechseln') && this.shopTarget(s)?.selectable) {
+      s.stationSel++; // an einer Station blättert die Wechseltaste durch die Angebote
+      this.shopCache.delete(s.index);
+      return;
+    }
     if (inp.pressed('waffeWechseln') && s.weapons.length > 1) {
-      w.cancelReload();
-      s.held = (s.held + 1) % s.weapons.length;
-      if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
+      const next = this.nextHeld(s);
+      if (next !== s.held) {
+        w.cancelReload();
+        s.held = next;
+        if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
+      }
       return;
     }
     if (inp.pressed('nachladen')) {
@@ -820,11 +890,11 @@ export class Game {
   private readonly boxModels: Map<WeaponId, THREE.Object3D>[] = this.boxStates.map(() => new Map());
 
   /** Waffe in die Hand geben (wie aus der Kiste genommen). */
-  giveWeapon(slot: number, id: WeaponId) {
+  giveWeapon(slot: number, id: WeaponId, rarity = 0) {
     const s = this.slots[slot];
     if (!s) return;
     const next = takeWeapon(s.weapons.map((w) => w.id), s.held, id);
-    s.weapons = next.carried.map((wid) => s.weapons.find((w) => w.id === wid) ?? new WeaponState(wid));
+    s.weapons = next.carried.map((wid) => s.weapons.find((w) => w.id === wid) ?? new WeaponState(wid, 0, wid === id ? rarity : 0));
     s.held = next.held;
     if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
   }
@@ -847,17 +917,33 @@ export class Game {
         break;
       case 'explosiv': {
         const at = this.impactPoint(origin, spreadDirections(dir, spread, 1, Math.random)[0]);
-        const r = st.splash ?? 3;
-        // Prüfpunkt etwas vor der Aufschlagstelle (Richtung Schütze), damit die getroffene Wand nicht selbst blockiert
-        const probe = at.clone().addScaledVector(at.clone().sub(origin).normalize(), -0.3);
-        for (const z of this.zombies.list) {
-          if (z.state === 'tot') continue;
-          const d = Math.hypot(z.position.x - at.x, z.position.y + 1 - at.y, z.position.z - at.z);
-          if (d <= r && this.lineOfSight(probe, this.chest(z))) add(z, Math.round(st.damage * (1 - (d / r) * 0.6)), 'koerper', 'koerper');
-        }
-        this.emit({ kind: 'effekt', type: 'explosion', points: [at.x, at.y, at.z, r], player: s.index, weapon: w.id });
+        this.blast(s, w, at, origin, st.damage, st.splash ?? 3, add);
         break;
       }
+      case 'haftbolzen': {
+        // Bolzen bleibt im Zombie oder in der Wand stecken und zündet nach `fuse` s
+        const d = spreadDirections(dir, spread, 1, Math.random)[0];
+        let stuck: { z: Zombie | null; at: THREE.Vector3 } | null = null;
+        this.traceShot(s, origin, d, 0, 0, (z) => { stuck ??= { z, at: this.chest(z) }; });
+        const at = stuck ? (stuck as { at: THREE.Vector3 }).at : this.impactPoint(origin, d);
+        const fuse = st.fuse ?? 1;
+        this.pendingBlasts.push({ slot: s.index, weapon: w, at, from: origin.clone(), follow: (stuck as { z: Zombie | null } | null)?.z ?? null, left: fuse, dmg: st.damage, r: st.splash ?? 3 });
+        this.emit({ kind: 'effekt', type: 'bolzen', points: [at.x, at.y, at.z, fuse], player: s.index, weapon: w.id });
+        break;
+      }
+      case 'bogen': {
+        // Granate im Bogenflug; Einschlag nach der echten Flugzeit
+        const arc = this.arcFlight(origin, dir, st.launch ?? 25);
+        this.pendingBlasts.push({ slot: s.index, weapon: w, at: arc.at, from: arc.before, follow: null, left: arc.time, dmg: st.damage, r: st.splash ?? 4 });
+        this.emit({ kind: 'effekt', type: 'bogen', points: arc.points, player: s.index, weapon: w.id });
+        break;
+      }
+      case 'schiene':
+        // erst aufladen, dann feuern (Richtung beim Auslösen)
+        this.pendingRails.push({ slot: s.index, weapon: w, left: st.charge ?? 0.6 });
+        if (s.index === this.localIndex) this.view.fire();
+        this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
+        return;
       case 'kette': this.chainShot(s, origin, dir, w, add); break;
       case 'kegel': this.coneShot(s, origin, dir, w, add); break;
       case 'wirbel': {
@@ -869,8 +955,19 @@ export class Game {
       }
     }
 
-    // ein Treffer-Ereignis pro Schuss (Strahler treffen viele Zombies zugleich)
+    this.applyHits(s, w, hits);
+    if (s.index === this.localIndex) this.view.fire();
+    this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
+  }
+
+  /**
+   * Treffer eines Schusses verbuchen: Schaden, Punkte, Waffen-Effekt, Munitionsart, ein Treffer-Ereignis
+   * (Strahler treffen viele Zombies zugleich). Auch für verzögerte Explosionen und die Schienenkanone.
+   */
+  private applyHits(s: Slot, w: WeaponState, hits: Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>) {
+    const st = w.stats;
     let any = false, head = false, killed = false;
+    let procDone = false;
     for (const [z, h] of hits) {
       // Wunderwaffen töten den Boss nie auf einen Schlag
       const dmg = z.kind === 'boss' && isWonder(w.id) ? Math.min(h.dmg, z.maxHp * WONDER_BOSS_SHARE) : h.dmg;
@@ -881,14 +978,141 @@ export class Game {
       killed ||= res === 'tot';
       if (res === 'lebt' && st.effect === 'frost') this.zombies.slow(z, 0.35, 3);
       if (res === 'lebt' && st.effect === 'brand') this.zombies.burn(z, 30, 3, s.index);
+      // Munitionsart (Werkstatt): 15 % Chance, 3 s Abklingzeit je Waffe
+      if (!procDone && w.ammoType && tryProc(Math.random, this.now, w.lastProc)) {
+        w.lastProc = this.now;
+        procDone = true;
+        this.ammoProc(s, w, w.ammoType, z, Math.max(1, h.dmg));
+      }
     }
     if (any) {
       this.emit({ kind: 'treffer', player: s.index, kopf: head, kill: killed });
       if (s.index === this.localIndex) this.view.showHitMarker(killed);
     }
-    if (s.index === this.localIndex) this.view.fire();
-    this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
   }
+
+  /** Wirkung einer ausgelösten Munitionsart am getroffenen Zombie (Paket 2B, BO7-Vorbild). */
+  private ammoProc(s: Slot, w: WeaponState, type: AmmoType, z: Zombie, shotDmg: number) {
+    switch (type) {
+      case 'brand':
+        this.zombies.burn(z, z.maxHp * AMMO_EFFECT.brandShare, AMMO_EFFECT.brandSec, s.index);
+        break;
+      case 'frost':
+        this.zombies.slow(z, AMMO_EFFECT.frostSlow, AMMO_EFFECT.frostSec);
+        break;
+      case 'blitz': {
+        // springt auf bis zu 3 weitere Zombies
+        const pts = [z.position.x, z.position.y + 1.2, z.position.z];
+        const done = new Set<Zombie>([z]);
+        let cur = z;
+        const extra = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
+        for (let k = 0; k < AMMO_EFFECT.blitzJumps; k++) {
+          let best: Zombie | null = null, bd: number = AMMO_EFFECT.blitzRange;
+          for (const o of this.zombies.list) {
+            if (done.has(o) || o.state === 'tot') continue;
+            const d = Math.hypot(o.position.x - cur.position.x, o.position.z - cur.position.z);
+            if (d < bd && this.lineOfSight(this.chest(cur), this.chest(o))) { bd = d; best = o; }
+          }
+          if (!best) break;
+          done.add(best);
+          extra.set(best, { dmg: shotDmg, zone: 'koerper', part: 'koerper' });
+          pts.push(best.position.x, best.position.y + 1.2, best.position.z);
+          cur = best;
+        }
+        for (const [o, h] of extra) this.zombies.hit(o, h.zone, h.dmg, s.index, h.part);
+        if (pts.length > 3) this.emit({ kind: 'effekt', type: 'blitz', points: pts, player: s.index, weapon: w.id });
+        break;
+      }
+      case 'explosiv': {
+        const at = this.chest(z);
+        const hits = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
+        this.blast(s, w, at, at.clone().setY(at.y + 0.5), shotDmg * 0.6, AMMO_EFFECT.explosivRadius, (o, dmg, zone, part) => { if (o !== z) hits.set(o, { dmg, zone, part }); });
+        for (const [o, h] of hits) this.zombies.hit(o, h.zone, h.dmg, s.index, h.part);
+        break;
+      }
+      case 'verwirrung':
+        this.zombies.confuse(z, AMMO_EFFECT.verwirrungSec, s.index);
+        break;
+    }
+  }
+
+  /** Flächenschaden um `at` (Sichtlinie von knapp vor dem Einschlag), Explosions-Effekt. */
+  private blast(s: Slot, w: WeaponState, at: THREE.Vector3, from: THREE.Vector3, damage: number, r: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void) {
+    // Prüfpunkt etwas vor der Aufschlagstelle (Richtung Schütze), damit die getroffene Wand nicht selbst blockiert
+    const back = from.clone().sub(at);
+    const probe = back.lengthSq() > 1e-6 ? at.clone().addScaledVector(back.normalize(), 0.3) : at.clone();
+    for (const z of this.zombies.list) {
+      if (z.state === 'tot') continue;
+      const d = Math.hypot(z.position.x - at.x, z.position.y + 1 - at.y, z.position.z - at.z);
+      if (d <= r && this.lineOfSight(probe, this.chest(z))) add(z, Math.round(damage * (1 - (d / r) * 0.6)), 'koerper', 'koerper');
+    }
+    this.emit({ kind: 'effekt', type: 'explosion', points: [at.x, at.y, at.z, r], player: s.index, weapon: w.id });
+  }
+
+  /**
+   * Bogenflug einer Granate: Schritte von 1/30 s mit Schwerkraft, Strahl je Schritt gegen Welt und Zombies.
+   * Liefert Einschlag, Flugzeit, den Punkt kurz davor (für die Sichtlinie) und die Bahnpunkte (Effekt).
+   */
+  private arcFlight(origin: THREE.Vector3, dir: THREE.Vector3, speed: number) {
+    const step = 1 / 30;
+    const pos = origin.clone();
+    const vel = dir.clone().multiplyScalar(speed);
+    const points = [pos.x, pos.y, pos.z];
+    const targets = this.rayTargets();
+    let before = pos.clone();
+    for (let t = step; t <= 4; t += step) {
+      const next = pos.clone().addScaledVector(vel, step);
+      vel.y -= 9.81 * step;
+      const seg = next.clone().sub(pos);
+      const len = seg.length();
+      this.raycaster.set(pos, seg.normalize());
+      this.raycaster.far = len;
+      const hit = this.raycaster.intersectObjects(targets, false)[0];
+      if (hit || next.y <= 0) {
+        const at = hit ? hit.point.clone() : next.setY(0.05);
+        points.push(at.x, at.y, at.z);
+        return { at, time: t, before, points };
+      }
+      before = pos.clone();
+      pos.copy(next);
+      if (Math.round(t / step) % 3 === 0) points.push(pos.x, pos.y, pos.z);
+    }
+    points.push(pos.x, pos.y, pos.z);
+    return { at: pos, time: 4, before, points };
+  }
+
+  /** Verzögerte Explosionen (Sprengbolzen, Granaten) und aufgeladene Schienen-Schüsse (Host/Einzelspieler). */
+  private updatePending(dt: number) {
+    for (let i = this.pendingBlasts.length - 1; i >= 0; i--) {
+      const b = this.pendingBlasts[i];
+      b.left -= dt;
+      if (b.left > 0) continue;
+      this.pendingBlasts.splice(i, 1);
+      const s = this.slots[b.slot];
+      if (!s) continue;
+      const at = b.follow && b.follow.state !== 'tot' ? this.chest(b.follow) : b.at;
+      const hits = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
+      this.blast(s, b.weapon, at, b.follow ? at.clone().setY(at.y + 0.5) : b.from, b.dmg, b.r, (z, dmg, zone, part) => hits.set(z, { dmg, zone, part }));
+      this.applyHits(s, b.weapon, hits);
+    }
+    for (let i = this.pendingRails.length - 1; i >= 0; i--) {
+      const r = this.pendingRails[i];
+      r.left -= dt;
+      if (r.left > 0) continue;
+      this.pendingRails.splice(i, 1);
+      const s = this.slots[r.slot];
+      if (!s || s.player.dead) continue;
+      const origin = s.player.eye(new THREE.Vector3()) as THREE.Vector3;
+      const dir = this.aimDir(s);
+      const hits = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
+      this.traceShot(s, origin, dir, r.weapon.stats.damage, r.weapon.stats.pierce ?? 99, (z, dmg, zone, part) => hits.set(z, { dmg, zone, part }), r.weapon.stats.class);
+      const end = this.impactPoint(origin, dir);
+      this.emit({ kind: 'effekt', type: 'schiene', points: [origin.x, origin.y - 0.15, origin.z, end.x, end.y, end.z], player: s.index, weapon: r.weapon.id });
+      this.applyHits(s, r.weapon, hits);
+    }
+  }
+  private readonly pendingBlasts: { slot: number; weapon: WeaponState; at: THREE.Vector3; from: THREE.Vector3; follow: Zombie | null; left: number; dmg: number; r: number }[] = [];
+  private readonly pendingRails: { slot: number; weapon: WeaponState; left: number }[] = [];
 
   /**
    * Ein Strahl: trifft bis zu 1 + pierce verschiedene Zombies, eine Wand stoppt ihn.
@@ -1309,7 +1533,7 @@ export class Game {
     if (p.y > 0.4) return;
     for (const l of this.level.data.lava) {
       if (Math.hypot(p.x - l.pos.x, p.z - l.pos.z) < l.radius) {
-        s.player.takeDamage(LAVA_DPS * dt);
+        s.player.takeDamage(LAVA_DPS * dt, true); // Lava geht durch jede Weste [T 10.12.]
         return;
       }
     }
@@ -1414,7 +1638,73 @@ export class Game {
         ? { key: `muni${i}`, text: `${key} halten: Munition kaufen – ${price}`, cost: price, ammoBox: true }
         : { key: `muni${i}`, text: 'Munitionskiste: Munition voll', cost: null, ammoBox: true };
     });
+    this.level.data.stations.forEach((st, i) => {
+      const d = Math.hypot(p.x - st.pos.x, p.z - st.pos.z);
+      if (d >= bd + 0.3) return;
+      const t = this.stationTarget(s, st.kind, i, key);
+      if (!t) return;
+      bd = d;
+      best = t;
+    });
     return best;
+  }
+
+  /** Bezeichnung einer getragenen Waffe mit Aufrüst-Namen. */
+  weaponLabel(w: WeaponState): string {
+    return upgradedName(WEAPON_NAMES[w.id], w.upgrade);
+  }
+
+  /** Erste benutzbare Waffe (nicht in der Presse), bevorzugt die gehaltene. */
+  private usableHeld(s: Slot): WeaponState | null {
+    const w = s.weapons[s.held];
+    if (w && !w.inPress) return w;
+    return s.weapons.find((x) => !x.inPress) ?? null;
+  }
+
+  /** Kaufziel an einer Station (Paket 2B). */
+  private stationTarget(s: Slot, kind: string, i: number, key: string): ShopTarget | null {
+    const next = keyLabel('waffeWechseln', s.input.device, this.bindingsOf(s));
+    const blaetter = ` · ${next} nächste`;
+    switch (kind) {
+      case 'spezial': {
+        const item = STATION_WEAPONS[s.stationSel % STATION_WEAPONS.length];
+        const act = stationAction(item, s.weapons);
+        const name = WEAPON_NAMES[item];
+        const text = act.action === 'nichts' ? `${name}: Munition voll${blaetter}`
+          : act.action === 'munition' ? `${key} halten: Munition ${name} – ${act.cost}${blaetter}`
+            : `${key} halten: ${name} – ${act.cost}${blaetter}`;
+        return { key: `spez${i}:${item}`, text, cost: act.action === 'nichts' ? null : act.cost, station: kind, selectable: true };
+      }
+      case 'weste': {
+        const tier = ((s.stationSel % 3) + 1) as 1 | 2 | 3;
+        const act = vestAction(tier, s.player.vest);
+        const name = VEST_TIERS[tier].name;
+        const text = act.action === 'nichts' ? `${name}: ${act.reason === 'voll' ? 'voll' : 'du trägst eine bessere'}${blaetter}`
+          : act.action === 'fuellen' ? `${key} halten: ${name} auffüllen – ${act.cost}${blaetter}`
+            : `${key} halten: ${name} – ${act.cost}${blaetter}`;
+        return { key: `weste${i}:${tier}`, text, cost: act.action === 'nichts' ? null : act.cost, station: kind, selectable: true };
+      }
+      case 'presse': {
+        const pr = s.press;
+        if (pr.phase === 'arbeitet') return { key: `presse${i}`, text: `Schlackepresse arbeitet … ${Math.ceil(pr.timer)} s`, cost: null, station: kind };
+        if (pr.phase === 'fertig' && pr.weapon) return { key: `presse${i}:fertig`, text: `${key} halten: ${upgradedName(WEAPON_NAMES[pr.weapon.id], pr.weapon.upgrade + 1)} nehmen (${Math.ceil(pr.timer)} s)`, cost: 0, station: kind };
+        const w = this.usableHeld(s);
+        if (!w) return null;
+        const cost = pressCost(w.upgrade);
+        return cost === null
+          ? { key: `presse${i}`, text: `${this.weaponLabel(w)}: höchste Stufe`, cost: null, station: kind }
+          : { key: `presse${i}:${w.id}`, text: `${key} halten: ${WEAPON_NAMES[w.id]} aufrüsten (Stufe ${w.upgrade + 1}) – ${cost}`, cost, station: kind };
+      }
+      case 'werkstatt': {
+        const w = this.usableHeld(s);
+        if (!w) return null;
+        const offers = workshopOffers(w);
+        const o = offers[s.stationSel % offers.length];
+        const text = o.cost === null ? `${o.label}${blaetter}` : `${key} halten: ${o.label} – ${o.cost}${blaetter}`;
+        return { key: `werk${i}:${w.id}:${s.stationSel % offers.length}`, text, cost: o.cost, station: kind, selectable: true };
+      }
+    }
+    return null;
   }
 
   private promptFor(s: Slot): string | null {
@@ -1425,7 +1715,7 @@ export class Game {
       if (this.boxMoving) return 'Die Kiste zieht um …';
       if (b.phase === 'dreht') return 'Die Kiste dreht …';
       if (b.phase === 'bereit') return `${key} Waffenkiste – ${this.box.cost}`;
-      if (b.phase === 'angebot' && b.weapon) return `${key} ${WEAPON_NAMES[b.weapon]} nehmen`;
+      if (b.phase === 'angebot' && b.weapon) return `${key} ${WEAPON_NAMES[b.weapon]}${b.rarity ? ` (${RARITY_NAMES[b.rarity]})` : ''} nehmen`;
     }
     const shop = this.shopTarget(s);
     if (shop) return shop.text;
@@ -1470,6 +1760,10 @@ export class Game {
       }
       return;
     }
+    if (t.station) {
+      this.buyAtStation(s, t.station);
+      return;
+    }
     if (t.ammoBox) {
       const w = s.weapons[s.held];
       if (!needsAmmo(w) || !s.wallet.trySpend(ammoBoxPrice(w.id, w.upgrade > 0))) return;
@@ -1477,6 +1771,111 @@ export class Game {
       w.ammo = fill.ammo;
       w.reserve = fill.reserve;
       this.emit({ kind: 'kauf', player: s.index, what: `munitionskiste:${w.id}` });
+    }
+  }
+
+  /** Kauf an einer Station (nur Host/Einzelspieler). */
+  private buyAtStation(s: Slot, kind: string) {
+    switch (kind) {
+      case 'spezial': {
+        const item = STATION_WEAPONS[s.stationSel % STATION_WEAPONS.length];
+        const act = stationAction(item, s.weapons);
+        if (act.action === 'nichts' || !s.wallet.trySpend(act.cost)) return;
+        if (act.action === 'munition') s.weapons[act.slot].refill();
+        else this.giveWeapon(s.index, item);
+        this.emit({ kind: 'kauf', player: s.index, what: `spezial:${item}` });
+        return;
+      }
+      case 'weste': {
+        const tier = ((s.stationSel % 3) + 1) as 1 | 2 | 3;
+        const act = vestAction(tier, s.player.vest);
+        if (act.action === 'nichts' || !s.wallet.trySpend(act.cost)) return;
+        if (act.action === 'kaufen') s.player.vest = new Vest(act.tier);
+        else if (s.player.vest) s.player.vest.durability = s.player.vest.max;
+        this.emit({ kind: 'kauf', player: s.index, what: `weste:${tier}` });
+        return;
+      }
+      case 'presse': {
+        const pr = s.press;
+        if (pr.phase === 'fertig' && pr.weapon) {
+          // abholen: Stufe hoch, Munition voll, wieder in die Hand
+          const w = pr.weapon;
+          w.inPress = false;
+          w.upgrade += 1;
+          w.refill();
+          const idx = s.weapons.indexOf(w);
+          if (idx >= 0) { s.held = idx; if (s.index === this.localIndex) this.view.setWeapon(w.id); }
+          pr.phase = 'leer'; pr.weapon = null; pr.timer = 0;
+          this.emit({ kind: 'presse', player: s.index, phase: 'leer', weapon: w.id });
+          return;
+        }
+        if (pr.phase !== 'leer') return;
+        const w = this.usableHeld(s);
+        const cost = w ? pressCost(w.upgrade) : null;
+        if (!w || cost === null || !s.wallet.trySpend(cost)) return;
+        w.inPress = true;
+        w.cancelReload();
+        pr.phase = 'arbeitet'; pr.timer = PRESS_WORK_SEC; pr.weapon = w;
+        this.switchToUsable(s);
+        this.emit({ kind: 'kauf', player: s.index, what: `presse:${w.id}` });
+        this.emit({ kind: 'presse', player: s.index, phase: 'arbeitet', weapon: w.id });
+        return;
+      }
+      case 'werkstatt': {
+        const w = this.usableHeld(s);
+        if (!w) return;
+        const offers = workshopOffers(w);
+        const o = offers[s.stationSel % offers.length];
+        if (o.cost === null || !s.wallet.trySpend(o.cost)) return;
+        if (o.kind === 'seltenheit') w.rarity = o.to;
+        else w.ammoType = o.type;
+        this.emit({ kind: 'kauf', player: s.index, what: `werkstatt:${o.kind === 'seltenheit' ? `selten${o.to}` : o.type}` });
+        return;
+      }
+    }
+  }
+
+  /** Gehaltene Waffe liegt in der Presse → auf eine benutzbare wechseln (wenn es eine gibt). */
+  private switchToUsable(s: Slot) {
+    const i = s.weapons.findIndex((x) => !x.inPress);
+    if (i >= 0 && i !== s.held) {
+      s.held = i;
+      if (s.index === this.localIndex) this.view.setWeapon(s.weapons[i].id);
+    }
+  }
+
+  /** Nächste benutzbare Waffe (Presse überspringen). */
+  private nextHeld(s: Slot): number {
+    for (let k = 1; k <= s.weapons.length; k++) {
+      const i = (s.held + k) % s.weapons.length;
+      if (!s.weapons[i].inPress) return i;
+    }
+    return s.held;
+  }
+
+  /** Schlackepresse: Vorgang und Abholzeit (Host/Einzelspieler). */
+  private updatePresses(dt: number) {
+    for (const s of this.slots) {
+      if (!s) continue;
+      const pr = s.press;
+      if (pr.phase === 'leer') continue;
+      pr.timer -= dt;
+      if (pr.timer > 0) continue;
+      if (pr.phase === 'arbeitet') {
+        pr.phase = 'fertig'; pr.timer = PRESS_PICKUP_SEC;
+        this.emit({ kind: 'presse', player: s.index, phase: 'fertig', weapon: pr.weapon?.id });
+      } else {
+        // nicht abgeholt: Waffe ist weg [CoD]
+        const w = pr.weapon;
+        pr.phase = 'leer'; pr.weapon = null;
+        if (w) {
+          s.weapons = s.weapons.filter((x) => x !== w);
+          if (s.weapons.length === 0) s.weapons = [new WeaponState('pistole')];
+          s.held = Math.min(s.held, s.weapons.length - 1);
+          if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
+        }
+        this.emit({ kind: 'presse', player: s.index, phase: 'leer', weapon: w?.id });
+      }
     }
   }
 
@@ -1494,7 +1893,7 @@ export class Game {
         this.emit({ kind: 'kauf', player: s.index, what: 'kiste' });
         this.emit({ kind: 'kiste', state: 'dreht', spot: this.box.spotIndex, owner: s.index });
       } else if (b.phase === 'angebot' && b.weapon) {
-        this.giveWeapon(s.index, b.weapon);
+        this.giveWeapon(s.index, b.weapon, b.rarity ?? 0);
         this.resetBox(s.index);
         this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: s.index });
       }
@@ -1579,8 +1978,9 @@ export class Game {
             this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: i });
           } else {
             b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
+            b.rarity = rollRarity(Math.random); // Kisten-Waffen mit zufälliger Seltenheit [C, BO7]
             this.setBoxWeapon(i, res);
-            this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: i });
+            this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: i, rarity: b.rarity });
           }
         }
       } else if (b.phase === 'angebot') {

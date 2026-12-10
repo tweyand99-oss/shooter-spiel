@@ -1,4 +1,5 @@
-import { WEAPONS, isWonder, type WeaponId } from './weapons';
+import { WEAPONS, isWonder, type WeaponId, type WeaponStats } from './weapons';
+import { STATION_PRICES, AMMO_TYPES, AMMO_TYPE_NAMES, AMMO_TYPE_PRICE, RARITY_NAMES, rarityUpgradeCost, type AmmoType, type StationWeapon } from './arsenal';
 
 /**
  * Kaufstellen (Paket 2A, Design 08.12.2026): Munitionskiste, Wandwaffen, Schlachtermesser,
@@ -47,11 +48,15 @@ export interface AmmoLike {
   ammo: number;
   reserve: number;
   upgrade?: number;
+  /** Wirksame Werte (aufgerüstet); fehlt → Grundwerte. */
+  stats?: Pick<WeaponStats, 'mag' | 'reserve' | 'infinite'>;
 }
+
+const statsOf = (w: AmmoLike) => w.stats ?? WEAPONS[w.id];
 
 /** Fehlt der Waffe Munition (Magazin oder Reserve)? Unendliche Reserve: nur das Magazin zählt nicht. */
 export function needsAmmo(w: AmmoLike): boolean {
-  const st = WEAPONS[w.id];
+  const st = statsOf(w);
   if (st.infinite) return false;
   return w.ammo < st.mag || w.reserve < st.reserve;
 }
@@ -61,7 +66,7 @@ export function needsAmmo(w: AmmoLike): boolean {
  * (zuerst ins Magazin, Rest in die Reserve; nie über das Maximum).
  */
 export function ammoBoxFill(w: AmmoLike): { ammo: number; reserve: number } {
-  const st = WEAPONS[w.id];
+  const st = statsOf(w);
   if (!isWonder(w.id)) return { ammo: st.mag, reserve: st.reserve };
   let add = st.mag;
   const toMag = Math.min(add, st.mag - w.ammo);
@@ -111,3 +116,38 @@ export class HoldBuy {
     return false;
   }
 }
+
+// --- Paket 2B: Spezialwaffen-Station und Waffen-Werkstatt ---------------------
+
+/** Kauf an der Spezialwaffen-Station: neue Waffe oder (schon getragen) Munition zum halben Preis. */
+export function stationAction(item: StationWeapon, carried: AmmoLike[]): WallAction {
+  const price = STATION_PRICES[item];
+  const slot = carried.findIndex((w) => w.id === item);
+  if (slot < 0) return { action: 'waffe', cost: price };
+  const w = carried[slot];
+  if (!needsAmmo(w)) return { action: 'nichts', reason: 'voll' };
+  return { action: 'munition', cost: (w.upgrade ?? 0) > 0 ? WALL_AMMO_UPGRADED : Math.round(price / 2), slot };
+}
+
+export type WorkshopOffer =
+  | { kind: 'seltenheit'; to: number; cost: number | null; label: string }
+  | { kind: 'munition'; type: AmmoType; cost: number | null; label: string };
+
+/**
+ * Angebote der Waffen-Werkstatt für die gehaltene Waffe (Reihenfolge = Auswahl mit der Wechseltaste):
+ * erst die nächste Seltenheit, dann die 5 Munitionsarten. `cost: null` = nicht möglich (schon da / Höchststufe).
+ */
+export function workshopOffers(w: { rarity: number; ammoType: AmmoType | null; id: WeaponId }): WorkshopOffer[] {
+  const next = rarityUpgradeCost(w.rarity);
+  const out: WorkshopOffer[] = [{
+    kind: 'seltenheit', to: w.rarity + 1, cost: next,
+    label: next === null ? `Seltenheit ${RARITY_NAMES[w.rarity]} (höchste Stufe)` : `Seltenheit ${RARITY_NAMES[w.rarity + 1]}`,
+  }];
+  const noDirectHit = WEAPONS[w.id].mode === 'wirbel'; // der Wirbel trifft nicht direkt
+  for (const t of AMMO_TYPES) {
+    const has = w.ammoType === t;
+    out.push({ kind: 'munition', type: t, cost: has || noDirectHit ? null : AMMO_TYPE_PRICE, label: `Munitionsart ${AMMO_TYPE_NAMES[t]}${has ? ' (aktiv)' : ''}` });
+  }
+  return out;
+}
+

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 export interface EffectEvent {
-  type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen';
+  type: 'blitz' | 'explosion' | 'strahl' | 'wirbel' | 'feuerregen' | 'bogen' | 'bolzen' | 'schiene';
   points: number[];
   weapon: string;
 }
 
 interface Live { obj: THREE.Object3D; left: number; total: number; update?: (k: number, dt: number) => void }
 
-const STRAHL_FARBE: Record<string, number> = { frostrahler: 0x9ff0ff, lavawerfer: 0xff6a1a };
+const STRAHL_FARBE: Record<string, number> = { frostrahler: 0x9ff0ff, lavawerfer: 0xff6a1a, flammenwerfer: 0xff8a2a };
 
 /** Kurze Waffen-Effekte ohne echte Lichter: Blitz, Strahl, Explosion, Wirbel. */
 export class WeaponEffects {
@@ -23,6 +23,9 @@ export class WeaponEffects {
       case 'explosion': this.explosion(e.points); break;
       case 'wirbel': this.wirbel(e.points); break;
       case 'feuerregen': this.feuerregen(e.points); break;
+      case 'bogen': this.spur(e.points, 0xffb060, 0.04, 0.5); break;
+      case 'schiene': this.spur(e.points, 0x7ac8ff, 0.07, 0.35); break;
+      case 'bolzen': this.bolzen(e.points); break;
     }
   }
 
@@ -95,6 +98,31 @@ export class WeaponEffects {
     cone.lookAt(to);
     cone.rotateY(Math.PI); // Spitze am Lauf
     this.add(cone, 0.1, (k) => { mat.opacity = 0.35 * (1 - k); });
+  }
+
+  /**
+   * Leuchtende Spur durch die Punkte (x,y,z …): Granaten-Bogen und Schienenkanone.
+   * Eine Röhre (ein Draw-Call), verblasst in `sec`.
+   */
+  private spur(p: number[], color: number, radius: number, sec: number) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i + 2 < p.length; i += 3) pts.push(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
+    if (pts.length < 2) return;
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(64, pts.length * 4), radius, 5, false), mat);
+    tube.name = 'effekt_spur';
+    this.add(tube, sec, (k) => { mat.opacity = 0.85 * (1 - k); });
+  }
+
+  /** Steckender Sprengbolzen: rot blinkend bis zur Zündung (Punkte x,y,z,Sekunden). */
+  private bolzen(p: number[]) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+    const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.35), mat);
+    bolt.name = 'effekt_bolzen';
+    bolt.position.set(p[0], p[1], p[2]);
+    const sec = p[3] ?? 1;
+    this.add(bolt, sec, (k) => { mat.color.setHex(Math.floor(k * sec * 8) % 2 ? 0xff3020 : 0xffe080); });
   }
 
   /** Wachsende, verblassende Kugel. */

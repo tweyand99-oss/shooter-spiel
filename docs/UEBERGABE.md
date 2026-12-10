@@ -4,6 +4,24 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (morgens) – Claude
+
+**Erledigt (Paket 2B „Stationen“, alles in einer Version):** Timos Antworten 10.12.: 2B in einer Version; Spezialwaffen belegen einen der zwei Waffenplätze; Westen schützen gegen alles außer Lava.
+
+- Logik: `src/logic/arsenal.ts` (Schlackepresse 3.000/8.000/15.000, Wirkung je Stufe, Fantasienamen Glüh-/Schlacke-/Magma-; Seltenheit Grau→Orange ×1–2,5 inkl. Kisten-Gewichte; Munitionsarten Brand/Frost/Blitz/Explosiv/Verwirrung, 5.000, 15 %, 3 s Abklingzeit; Stations-Preise), `src/logic/vest.ts` (3 Stufen, anteiliges Abfangen, Abnutzung, Füllung 10/Punkt). `WeaponState` rechnet wirksame Werte aus Grundwerten × Aufrüstung × Seltenheit (`stats`), Grundwerte in `base`.
+- 5 Stations-Waffen (Flammenwerfer, Nagelpistole, Sprengbolzen-Armbrust, Granatwerfer, Schienenkanone), nie in der Kiste; neue Feuerarten `haftbolzen` (zündet nach 1 s), `bogen` (Granate mit Schwerkraft, Einschlag nach Flugzeit), `schiene` (0,6 s aufladen, durchschlägt alle Zombies).
+- Stationen auf der Graybox: Westen an der Straße (Ostende), Spezialwaffen + Werkstatt im linken Haus, Schlackepresse im rechten Haus. An Spezial/Westen/Werkstatt blättert die Wechseltaste (Q/Y) durch die Angebote; gekauft wird mit E halten.
+- Schlackepresse: Waffe 5 s drin (nicht benutzbar, `inPress`), dann 20 s abholbar, sonst weg (letzte Waffe → Wachhund P8).
+- Kisten-Waffen mit zufälliger Seltenheit; HUD: Waffenname in Seltenheitsfarbe, Aufrüst-Name, Munitionsart; Westenleiste mit Stufe I/II/III.
+- Verwirrte Zombies laufen zum nächsten Zombie und schlagen ihn (20 % LP je Schlag, Kill zählt für den Schützen).
+- Netz: Schnappschuss je Waffe ein Zusatz-Byte (Stufe, Seltenheit, Presse) + Munitionsart, dazu Westenstufe/-haltbarkeit; Ereignis `presse`.
+
+**Grenzen/ungetestet:** Stationen haben keine Kollision (Platzhalter); verwirrte Zombies haben noch kein eigenes Aussehen; Koop mit Stationen nur über Logik/Schnappschuss-Test geprüft.
+
+**Nächster Schritt:** Paket 3 Koop und Tod.
+
+---
+
 ## 10.12.2026 (früh) – Claude
 
 **Erledigt (Paket 2A „HUD und Kaufen“, Teil 1):** Timos Antworten 10.12.: Paket 2 in zwei Versionen (2A/2B); Aufrüsten × Seltenheit bleibt multiplikativ wie im Design (bis ×10); Kaufstellen verteilt wie bei CoD; Kaufen mit „E kurz halten“ (0,3 s).
