@@ -13,7 +13,8 @@ import { HazardField, type Hazard, type HazardKind } from '../logic/hazards';
 import { applyArmorHit, newArmor, type Armor } from '../logic/armor';
 
 /** Geschwindigkeiten in m/s [C]. */
-export const ZOMBIE_SPEED: Record<ZombieSpeed, number> = { gehen: 1.8, laufen: 3.2, rennen: 4.8 };
+/** m/s; Sprinter bleiben unter dem Gehtempo des Spielers (4,5), wie bei CoD nie schneller als ein sprintender Spieler. */
+export const ZOMBIE_SPEED: Record<ZombieSpeed, number> = { gehen: 1.6, laufen: 3.0, rennen: 4.4 };
 export const ATTACK = {
   range: 1.3,
   cooldownSec: 1.2,

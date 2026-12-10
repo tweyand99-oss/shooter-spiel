@@ -12,6 +12,8 @@ export class Hud {
   private readonly healthBar: HTMLDivElement;
   private readonly vestRow: HTMLDivElement;
   private readonly vestFill: HTMLElement;
+  private readonly staminaBar: HTMLDivElement;
+  private readonly staminaFill: HTMLElement;
   private readonly vestTier: HTMLSpanElement;
   private readonly matesEl: HTMLDivElement;
   private readonly holdFill: HTMLElement;
@@ -60,8 +62,12 @@ export class Hud {
     vestBar.appendChild(this.vestFill);
     this.vestRow.append(this.vestTier, vestBar);
     this.vestRow.hidden = true;
+    this.staminaBar = el('div', 'hud-balken ausdauer');
+    this.staminaFill = document.createElement('i');
+    this.staminaBar.appendChild(this.staminaFill);
+    this.staminaBar.hidden = true;
     this.perksEl = el('div', 'hud-perks');
-    status.append(this.perksEl, this.pointsEl, this.healthBar, this.vestRow);
+    status.append(this.perksEl, this.pointsEl, this.healthBar, this.vestRow, this.staminaBar);
     left.append(this.roundEl, status);
     this.matesEl = el('div', 'hud-mitspieler');
     this.promptEl = el('div', 'hud-hinweis');
@@ -158,6 +164,12 @@ export class Hud {
         this.vestTier.textContent = ['I', 'II', 'III'][s.vest.tier - 1] ?? '';
         this.vestFill.style.width = `${(s.vest.frac * 100).toFixed(0)}%`;
       }
+    }
+    const st = `${Math.round(s.stamina * 50)}`; // 2-%-Schritte, DOM nur bei Änderung
+    if (this.changed('stamina', st)) {
+      this.staminaBar.hidden = s.stamina >= 1;
+      this.staminaFill.style.width = `${(s.stamina * 100).toFixed(0)}%`;
+      this.staminaBar.classList.toggle('leer', s.stamina < 0.3);
     }
     const mates = s.mates.map((m) => `<div><span>Mitspieler</span><b>${m.points}</b><div class="hud-balken"><i style="width:${(m.health * 100).toFixed(0)}%"></i></div></div>`).join('');
     if (this.changed('mates', mates)) this.matesEl.innerHTML = mates;

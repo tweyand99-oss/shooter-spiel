@@ -118,7 +118,7 @@ test('Lava-Werfer: Brand tötet, Kill zählt genau einmal, danach kein Schaden (
     const w = window as Any;
     const g = w.__game.game;
     const p = g.local.player.position;
-    const z = w.__z(p.x - 4, p.z, 50);
+    const z = w.__z(p.x - 4, p.z, 150);
     w.__step(1);
     let kills = 0, treffer = 0;
     g.onEvent((e: Any) => { if (e.kind === 'kill') kills++; if (e.kind === 'treffer') treffer++; });

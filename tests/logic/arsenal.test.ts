@@ -16,8 +16,10 @@ test('Seltenheit nur nacheinander, Kisten-Gewichte ergeben 100 %', () => {
   expect([0, 1, 2, 3, 4].map(rarityUpgradeCost)).toEqual([1000, 2500, 5000, 10000, null]);
   expect(RARITY_BOX_WEIGHTS.reduce((a, b) => a + b, 0)).toBe(100);
   expect(rollRarity(() => 0)).toBe(0);
-  expect(rollRarity(() => 0.5)).toBe(1); // 45 ≤ 50 < 75
-  expect(rollRarity(() => 0.995)).toBe(4);
+  expect(rollRarity(() => 0.5)).toBe(1); // 30 ≤ 50 < 60
+  expect(rollRarity(() => 0.7)).toBe(2); // 60 ≤ 70 < 82
+  expect(rollRarity(() => 0.9)).toBe(3); // 82 ≤ 90 < 95
+  expect(rollRarity(() => 0.97)).toBe(4);
 });
 
 test('Munitionsart: 15 % Chance, 3 s Abklingzeit je Waffe', () => {

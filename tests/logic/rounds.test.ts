@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { zombieCount, zombieHealth, zombieSpeed, maxAlive, RoundManager, ROUND_PAUSE_SEC } from '../../src/logic/rounds';
+import { zombieCount, zombieHealth, zombieSpeed, speedShares, maxAlive, RoundManager, ROUND_PAUSE_SEC } from '../../src/logic/rounds';
 
 test('Formeln', () => {
   expect(zombieCount(1, 1)).toBe(6);
@@ -7,9 +7,13 @@ test('Formeln', () => {
   expect(zombieHealth(1)).toBe(150);
   expect(zombieHealth(9)).toBe(950);
   expect(zombieHealth(10)).toBe(Math.round(950 * 1.1));
-  expect(zombieSpeed(3)).toBe('gehen');
-  expect(zombieSpeed(4)).toBe('laufen');
-  expect(zombieSpeed(8)).toBe('rennen');
+  expect(zombieSpeed(3, () => 0)).toBe('gehen');
+  expect(zombieSpeed(4, () => 0.1)).toBe('laufen');
+  expect(zombieSpeed(4, () => 0.5)).toBe('gehen');
+  expect(zombieSpeed(8, () => 0.1)).toBe('rennen');
+  expect(zombieSpeed(8, () => 0.5)).toBe('laufen');
+  expect(speedShares(3)).toEqual({ laufen: 0, rennen: 0 });
+  expect(speedShares(30).rennen).toBe(0.7);
   expect(maxAlive(1)).toBe(24);
   expect(maxAlive(2)).toBe(24);
 });

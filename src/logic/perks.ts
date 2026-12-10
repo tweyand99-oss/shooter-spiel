@@ -25,7 +25,7 @@ export const PERKS: Record<PerkId, PerkInfo> = {
   flinkhand: { name: 'Flinkhand', price: 3000, text: 'Nachladen doppelt so schnell', color: '#3ad06a', icon: 'F' },
   doppelschlag: { name: 'Doppelschlag', price: 2000, text: 'Feuerrate +33 %, Schaden ×1,5', color: '#e8b830', icon: 'D' },
   wiederkehr: { name: 'Wiederkehr', price: 500, priceCoop: 1500, text: 'allein: selbst aufstehen · Koop: schneller wiederbeleben', color: '#4aa8ff', icon: 'W' },
-  ausdauer: { name: 'Ausdauer', price: 2000, text: 'Tempo +7 %', color: '#ffe06a', icon: 'A' },
+  ausdauer: { name: 'Ausdauer', price: 2000, text: 'Tempo +7 %, doppelt so lange sprinten', color: '#ffe06a', icon: 'A' },
   packesel: { name: 'Packesel', price: 4000, text: 'dritte Waffe', color: '#5a9a3a', icon: 'P' },
   kopfjaeger: { name: 'Kopfjäger', price: 2000, text: 'Kopfschaden +25 %, Zielhilfe zum Kopf', color: '#a8a8b8', icon: 'K' },
   elementarschuss: { name: 'Elementarschuss', price: 3000, text: 'Treffer lösen zufällig Munitionsarten aus', color: '#c070ff', icon: 'E' },
@@ -45,7 +45,7 @@ export const PERK_EFFECT = {
   /** Wegschleudern in m. */
   shove: 2.5,
   /** Wiederbeleben mit Wiederkehr (Koop). */
-  reviveSec: 1.5,
+  reviveSec: 0.75, // Perk halbiert [T 09.12.]
   /** Allein: so oft kann man Wiederkehr kaufen, dann ist der Automat weg [CoD]. */
   soloRevives: 3,
 } as const;

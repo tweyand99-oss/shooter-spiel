@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
-import { MysteryBox, BOX_COST, MOVE_CHANCE, MIN_ROLLS_BEFORE_MOVE } from '../../src/logic/mystery-box';
-import { WEAPONS, type WeaponId } from '../../src/logic/weapons';
+import { MysteryBox, BOX_WEAPONS, BOX_COST, MOVE_CHANCE, MIN_ROLLS_BEFORE_MOVE } from '../../src/logic/mystery-box';
+import { WEAPONS, isWonder, type WeaponId } from '../../src/logic/weapons';
 
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
@@ -21,22 +21,25 @@ test('zieht nie eine Waffe, die der Spieler trägt', () => {
   }
 });
 
-test('Anteil Stufe 3 liegt bei 20 % ± 2 %, Wunderwaffen 2–6 %', () => {
+test('alle normalen Kisten-Waffen gleich oft (±15 %), Wunderwaffen zusammen 3–5 %', () => {
   const rng = seeded(7);
-  let t3 = 0, t4 = 0, n = 0;
-  for (let i = 0; i < 10000; i++) {
-    const box = new MysteryBox(3);
-    const r = box.roll(rng, []);
+  const count = new Map<WeaponId, number>();
+  let n = 0, wonder = 0;
+  for (let i = 0; i < 40000; i++) {
+    const r = new MysteryBox(3).roll(rng, []);
     if (r === 'umzug') continue;
     n++;
-    if (WEAPONS[r].tier === 3) t3++;
-    if (WEAPONS[r].tier === 4) t4++;
+    if (isWonder(r)) wonder++;
+    count.set(r, (count.get(r) ?? 0) + 1);
   }
-  expect(n).toBe(10000);
-  expect(t3 / n).toBeGreaterThan(0.18);
-  expect(t3 / n).toBeLessThan(0.22);
-  expect(t4 / n).toBeGreaterThan(0.02);
-  expect(t4 / n).toBeLessThan(0.06);
+  expect(wonder / n).toBeGreaterThan(0.03);
+  expect(wonder / n).toBeLessThan(0.05);
+  const normal = BOX_WEAPONS.filter((w) => !isWonder(w));
+  const expected = (n - wonder) / normal.length;
+  for (const w of normal) {
+    expect(count.get(w) ?? 0).toBeGreaterThan(expected * 0.85);
+    expect(count.get(w) ?? 0).toBeLessThan(expected * 1.15);
+  }
 });
 
 test('mit einer Wunderwaffe im Gepäck kommt keine zweite', () => {
