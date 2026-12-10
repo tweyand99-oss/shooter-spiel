@@ -16,6 +16,8 @@ export class Hud {
   private readonly matesEl: HTMLDivElement;
   private readonly holdFill: HTMLElement;
   private readonly promptText: HTMLSpanElement;
+  private readonly downEl: HTMLDivElement;
+  private readonly requestEl: HTMLDivElement;
   private readonly promptEl: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
   private readonly crossEl: HTMLDivElement;
@@ -79,6 +81,11 @@ export class Hud {
     this.doubleEl.hidden = true;
     this.specialEl = el('div', 'hud-sonder');
     this.specialEl.hidden = true;
+    this.downEl = el('div', 'hud-boden');
+    this.downEl.hidden = true;
+    this.requestEl = el('div', 'hud-anfrage');
+    this.requestEl.hidden = true;
+    this.root.append(this.downEl, this.requestEl);
     this.root.append(this.vignette, this.flash, left, this.matesEl, this.ammoEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl, this.specialEl);
     parent.appendChild(this.root);
     this.visible = false;
@@ -156,6 +163,16 @@ export class Hud {
       this.promptEl.hidden = !s.prompt;
       this.promptEl.classList.toggle('arm', !s.promptAfford); // zu wenig Punkte → ausgegraut
     }
+    // Paket 3: am Boden / ausgeblutet
+    let down = '';
+    if (s.down) {
+      down = s.down.self !== null
+        ? `AM BODEN · du stehst in ${Math.ceil(s.down.self)} s wieder auf`
+        : s.down.revive > 0 ? `WIRST WIEDERBELEBT … ${Math.round(s.down.revive * 100)} %` : `AM BODEN · verblutest in ${Math.ceil(s.down.bleed)} s`;
+    } else if (s.out) down = 'AUSGEBLUTET · zurück in der nächsten Runde';
+    if (this.changed('down', down)) { this.downEl.textContent = down; this.downEl.hidden = !down; }
+    if (this.changed('req', s.request ?? '')) { this.requestEl.textContent = s.request ?? ''; this.requestEl.hidden = !s.request; }
+
     const hold = `${(s.holdProgress * 100).toFixed(0)}%`;
     if (this.changed('hold', hold)) this.holdFill.style.width = hold;
     if (this.changed('dead', String(s.dead))) this.crossEl.hidden = s.dead;

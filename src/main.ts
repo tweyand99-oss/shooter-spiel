@@ -110,6 +110,13 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localInde
     // F2: Aufnahme groß in der Bildmitte melden (auch beim Gast)
     if (e.kind === 'drop' && e.action === 'genommen' && e.name) hud.special(`${e.name}!`, 'drop', 2.5);
     if (e.kind === 'spielEnde') setTimeout(showGameOver, 1200);
+    // Paket 3: Koop und Tod
+    const me = g.localIndex;
+    if (e.kind === 'amBoden') hud.toast(e.player === me ? `Am Boden! (−${e.lost} Punkte)` : 'Mitspieler liegt am Boden – wiederbeleben!', 3);
+    if (e.kind === 'wiederbelebt') hud.toast(e.player === me ? (e.by === me ? 'Wieder auf den Beinen' : 'Du wurdest wiederbelebt') : e.by === me ? 'Mitspieler wiederbelebt' : 'Mitspieler ist wieder auf den Beinen', 2.5);
+    if (e.kind === 'ausgeblutet') hud.toast(e.player === me ? 'Ausgeblutet – du kommst in der nächsten Runde zurück' : 'Mitspieler ist ausgeblutet', 3.5);
+    if (e.kind === 'geld') hud.toast(e.to === me ? `+${e.amount} Punkte vom Mitspieler` : `${e.amount} Punkte gegeben`, 2.5);
+    if (e.kind === 'geldanfrage' && e.from === me) hud.toast(`Anfrage gesendet: ${e.amount} Punkte`, 2);
   });
   game = g;
   return g;
