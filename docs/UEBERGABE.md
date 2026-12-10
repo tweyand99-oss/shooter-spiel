@@ -17,6 +17,8 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Gemini-Review PR #8:** berechtigt und behoben (PR „paket2a-review“): Während die Kiste dreht oder umzieht, löst E nichts dahinter aus (Tür/Barrikade); Waffenmodelle über der Kiste werden je Spieler einmal gebaut und nur umgeschaltet statt alle 0,15 s neu gebaut; Kaufziel je Bild zwischengespeichert. Unberechtigt: „Gast hält doppelt / kauft lokal“ – `update()` springt beim Gast sofort in `updateGuest()`, `updateInteraction` läuft dort nie, Käufe rechnet nur der Host; die kleinen Felder in `mates()` je Bild sind vernachlässigbar.
 
+**Gemini-Review PR #9:** berechtigt und behoben: An der Kiste fängt die Kiste die Taste immer ab (auch bei zu wenig Punkten – vorher konnte eine Tür dahinter gekauft werden). Unberechtigt: „feste 2 Kistenmodell-Listen“ – höchstens 2 Spieler laut AGENTS.md, Liste jetzt aus `boxStates` abgeleitet; „Modelle nie freigegeben“ – das Spiel hat kein `destroy()`, die Kiste lebt so lange wie die Seite (höchstens 22 kleine Modelle je Spieler).
+
 **Nächster Schritt:** Paket 2B (Spezialwaffen-Station, Westen, Schlackepresse, Waffen-Werkstatt mit Munitionsarten und Seltenheit; Kisten-Waffen mit zufälliger Seltenheit).
 
 **Offen/ungetestet:** Gleichzeitige Kistenziehung im echten Koop nur über die Logik geprüft (kein Koop-Browsertest, PeerJS-Server aus der Testumgebung nicht erreichbar).
