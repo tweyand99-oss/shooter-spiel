@@ -433,6 +433,9 @@ export class Game {
     slot.player.teleport(0, -50, 0);
     this.avatars.get(index)?.removeFromParent();
     this.avatars.delete(index);
+    // Wiederbeleben-Symbol des gegangenen Mitspielers entfernen (die Textur wird geteilt und bleibt)
+    const icon = this.reviveIcons.get(index);
+    if (icon) { icon.removeFromParent(); icon.material.dispose(); this.reviveIcons.delete(index); }
     this.rounds.setPlayers(1);
   }
 
