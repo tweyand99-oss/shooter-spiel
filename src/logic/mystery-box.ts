@@ -62,11 +62,11 @@ export class MysteryBox {
 }
 
 /**
- * Neue Waffe aufnehmen: unter 2 Waffen wird ergänzt, sonst ersetzt sie die gehaltene.
+ * Neue Waffe aufnehmen: unter `max` Waffen (2, mit Packesel 3) wird ergänzt, sonst ersetzt sie die gehaltene.
  * Liefert die neue Liste und den Index der nun gehaltenen Waffe.
  */
-export function takeWeapon(carried: WeaponId[], held: number, w: WeaponId): { carried: WeaponId[]; held: number } {
-  if (carried.length < MAX_CARRIED) return { carried: [...carried, w], held: carried.length };
+export function takeWeapon(carried: WeaponId[], held: number, w: WeaponId, max: number = MAX_CARRIED): { carried: WeaponId[]; held: number } {
+  if (carried.length < max) return { carried: [...carried, w], held: carried.length };
   const next = [...carried];
   next[held] = w;
   return { carried: next, held };

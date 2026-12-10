@@ -41,6 +41,9 @@
       .hud-runde.neu { animation: runde 2.4s ease-out; }
       @keyframes runde { 0% { color: #fff; transform: scale(1.4); transform-origin: left bottom; } 100% { color: #b3121a; transform: scale(1); } }
       .hud-status { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; text-shadow: 0 1px 3px #000; }
+      .hud-perks { display: flex; gap: 4px; min-height: 0; }
+      .hud-perks i { width: 22px; height: 22px; border-radius: 4px; font: 700 13px/22px system-ui, sans-serif; text-align: center; color: #111;
+        font-style: normal; box-shadow: 0 0 6px rgba(0,0,0,.7), inset 0 0 0 2px rgba(255,255,255,.35); }
       .hud-status .punkte { font: 700 26px/1 system-ui, sans-serif; color: #ffe08a; }
       .hud-balken { width: 190px; height: 9px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.25); border-radius: 2px; overflow: hidden; }
       .hud-balken i { display: block; height: 100%; transition: width .15s; }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MapData } from '../logic/map-markers';
 import { WALL_PRICES, type WallItem } from '../logic/shop';
 import { WEAPON_NAMES } from '../logic/weapons';
+import { PERKS, type PerkId } from '../logic/perks';
 import { WEAPON_SHAPES } from './weapon-view';
 
 /** Anzeige-Namen der Wandgegenstände. */
@@ -80,7 +81,7 @@ export function buildShopView(data: MapData): THREE.Group {
     root.add(g);
   }
   for (const [i, st] of data.stations.entries()) {
-    const look = STATION_LOOK[st.kind];
+    const look = STATION_LOOK[st.kind] ?? perkLook(st.kind);
     if (!look) continue;
     const g = new THREE.Group();
     g.name = `deko_station_${st.kind}_${i}`;
@@ -130,6 +131,15 @@ const STATION_LOOK: Record<string, { size: [number, number, number]; color: numb
   presse: { size: [1.3, 1.9, 1.0], color: 0x3a3330, glow: 0xff4a10, label: 'Schlackepresse', text: '#ff9a5a' },
   werkstatt: { size: [1.7, 0.95, 0.75], color: 0x4a3626, glow: 0xffd34a, label: 'Waffen-Werkstatt', text: '#ffd34a' },
 };
+
+/** Serum-Automat (Paket 4): hoher Kasten in der Farbe des Perks. */
+function perkLook(kind: string): (typeof STATION_LOOK)[string] | undefined {
+  if (!kind.startsWith('perk_')) return undefined;
+  const info = PERKS[kind.slice(5) as PerkId];
+  if (!info) return undefined;
+  const c = new THREE.Color(info.color);
+  return { size: [0.9, 2.0, 0.7], color: c.clone().multiplyScalar(0.45).getHex(), glow: c.getHex(), label: info.name, text: info.color };
+}
 
 export function disposeShopView(root: THREE.Group) {
   root.removeFromParent();
