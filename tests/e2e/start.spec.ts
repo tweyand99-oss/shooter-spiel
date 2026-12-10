@@ -5,7 +5,7 @@ test('Seite lädt mit Canvas, FPS-Anzeige und ohne Konsolenfehler', async ({ pag
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await expect(page.locator('canvas')).toHaveCount(1);
 
   await page.waitForTimeout(2000);

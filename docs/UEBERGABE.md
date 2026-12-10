@@ -29,6 +29,14 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Fabrik-Karte „Glutwerk“ (10.12., T: Fabrik, mittel 5–7 Bereiche, freie Modelle + eigene Formen, ohne Strom-Schalter, Siedlung ersetzen):**
+- `src/engine/factory-map.ts`: Werkhof (Start, Zone `hof`, 0) → Lagerhalle 750 → Verwaltung 1000 / Gießerei 1250 (Hochofen, 3 Lava, Schlackepresse) → Kesselhaus 1500; Werkhof → Verladebahnhof 1000. Baumstruktur (kein Rundweg), weil eine Tür nur eine Zone öffnet; Rundweg später mit Türen für zwei Zonen.
+- 14 Fenster/Barrikaden mit 15 Spawns, 4 Kisten, 6 Wandkäufe, 13 Stationen (alle Perks verteilt), 3 Gullys, 4 Starts.
+- Texturen Poly Haven CC0 (512 px, 1,3 MB). Feste und Deko-Teile werden je Material zusammengefasst (`mergeStatic`) → wenige Zeichenaufrufe. Dächer ohne Schatten, Halbkugellicht als Grundlicht, 3 Lava-Lichter; die Sonne (Schatten) folgt der Kamera.
+- Startzone jeder Karte = Zone mit Kosten 0 (vorher fest `strasse`).
+- Die Siedlung bleibt nur für die alten Browser-Tests (`?karte=siedlung`); neue Tests `tests/e2e/fabrik.spec.ts` (Marker, Wege von jedem Spawn, Runde 1). Bilder: `FABRIK_BILDER=1 npx playwright test fabrik` → /tmp/fabrik-*.png.
+- Offen: echte 3D-Modelle statt Kisten-Formen (Timo baut nach Liste), Leistung auf Intel UHD messen, Rundweg Bahnhof↔Gießerei.
+
 **BO7-Handhabung je Waffe (10.12., T: „codmunity hat pro Waffe alles aufgeführt“):** codmunity.gg/de/weapon/bo7/… (Basiswaffe; Werte sind Mehrspieler/Warzone, teils ältere Stände; bei Sokol 545, Shadow SK, Warden 308, Akita widersprechen die Patch-Notizen der Tabelle – Tabelle übernommen). Feld `handling` (Zielzeit, Sprint-zu-Schuss, Gehen/Sprinten in m/s) hat Vorrang vor der Klasse; Feuerrate, Magazin, Nachladen ebenfalls übernommen. Zuordnung: Wachhund = 1911 Pistol, Hornisse = Velox 5.7 (nur Handhabung, Feuerart Auto bleibt), Wespe = Ryden 45K, Funke = Razor 9mm, Brummer = Dravec 45, Ackermann = M15 Mod 0, Hammerschlag = KRS-7.62, Feldkarabiner = Warden 308, Mähdrescher = Akita, Pumpe = M10 Breacher (Nachladen 6,81 s fürs ganze Rohr), Kettensäge = Mammoth, Sturmglocke = Sokol 545 (102 Schuss), Langer Atem = Hawker HX, Habicht = Shadow SK. Ohne Vorbild (Klasse bzw. alt): Bulle .44, Zwilling, Spezial, Wunder. Schaden unverändert (codmunity zeigt keinen).
 
 **Koop bis 4 Spieler (10.12., T: „mit 4 Leuten wie bei CoD“; Antworten: per Code bis 3 Gäste, auch während des Spiels; mehr Zombies je Spieler; nur Namen, keine Farben; Ende erst, wenn alle liegen):**

@@ -8,7 +8,7 @@ const pos = (page: Page) =>
   });
 
 test('W eine Sekunde halten bewegt den Spieler 4,5–5,6 m (BO6: 5,0 m/s)', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click(); // Start-Hinweis schließen
   await page.waitForTimeout(500); // landen lassen
@@ -26,7 +26,7 @@ test('W eine Sekunde halten bewegt den Spieler 4,5–5,6 m (BO6: 5,0 m/s)', asyn
 });
 
 test('Sprinten ist schneller als Gehen', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
   await page.waitForTimeout(500);
@@ -45,7 +45,7 @@ test('Sprinten ist schneller als Gehen', async ({ page }) => {
 });
 
 test('Sprung erreicht etwa 1,1 m, Ducken senkt die Augen auf 1,0 m', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
   await page.waitForTimeout(500);
@@ -74,7 +74,7 @@ test('Sprung erreicht etwa 1,1 m, Ducken senkt die Augen auf 1,0 m', async ({ pa
 });
 
 test('F4 Bunny-Hopping: Leertaste halten springt immer wieder, Tempo bleibt ≈ Sprint, nie darüber', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
   await page.waitForTimeout(500);

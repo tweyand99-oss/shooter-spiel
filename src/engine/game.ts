@@ -286,6 +286,8 @@ export class Game {
   ) {
     this.role = opts.role ?? 'solo';
     this.localIndex = opts.localIndex ?? 0;
+    // Startbereich jeder Karte (Zone mit Kosten 0) ist von Anfang an offen (Siedlung: strasse, Fabrik: hof)
+    for (const z of level.data.zones) if (z.cost === 0) this.openZones.add(z.id);
     this.sceneRef = scene;
     this.rounds = new RoundManager(opts.players);
     this.rounds.onRoundStart((r) => this.onRoundStart(r));

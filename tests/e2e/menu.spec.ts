@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 type Any = any;
 
 test('Hauptmenü mit allen Einträgen, Einstellungen öffnen und zurück', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   for (const t of ['Alleine spielen', 'Koop hosten', 'Koop beitreten', 'Einstellungen']) {
     await expect(page.getByRole('button', { name: t })).toBeVisible();
   }
@@ -17,7 +17,7 @@ test('Hauptmenü mit allen Einträgen, Einstellungen öffnen und zurück', async
 });
 
 test('Einstellung wird gespeichert und nach Neuladen wieder geladen', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await page.locator('#einst-inverty').check();
   await page.waitForTimeout(300);
@@ -27,7 +27,7 @@ test('Einstellung wird gespeichert und nach Neuladen wieder geladen', async ({ p
 });
 
 test('Prüfschwerpunkt 5: kaputter Speicher → Spiel startet mit Standardwerten', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await page.evaluate(() => new Promise<void>((res) => {
     const req = indexedDB.open('glutfeld', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('kv');
@@ -47,7 +47,7 @@ test('Prüfschwerpunkt 5: kaputter Speicher → Spiel startet mit Standardwerten
 });
 
 test('Prüfschwerpunkt 4: Esc/Fensterwechsel öffnet die Pause, Spiel steht, Tasten sind los', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.locator('canvas').click();
   await page.keyboard.down('KeyW');
@@ -77,7 +77,7 @@ test('Prüfschwerpunkt 3: Controller getrennt → Pause mit Hinweis, wieder ange
     w.__setPad = (p: number[] | null) => { w.__pad = p ? mk(p) : null; };
     Object.defineProperty(navigator, 'getGamepads', { value: () => [w.__pad] });
   });
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.evaluate(() => (window as Any).__setPad([0])); // A drücken → Controller aktiv
   await page.waitForTimeout(150);
@@ -100,7 +100,7 @@ test('Prüfschwerpunkt 3: Controller getrennt → Pause mit Hinweis, wieder ange
 });
 
 test('Spieltest: P öffnet die Pause ebenfalls', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyP');
@@ -111,7 +111,7 @@ test('Spieltest: Fenster ohne Maus-Fixierung → Umsehen per Maus geht trotzdem'
   await page.addInitScript(() => {
     HTMLElement.prototype.requestPointerLock = function () { return Promise.reject(new Error('gesperrt')); } as Any;
   });
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.mouse.click(640, 360);
   await page.waitForTimeout(300);
@@ -123,7 +123,7 @@ test('Spieltest: Fenster ohne Maus-Fixierung → Umsehen per Maus geht trotzdem'
 });
 
 test('Spieltest: aus den Einstellungen im Pausenmenü kommt man mit Zurück und Esc wieder raus', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyP');
@@ -140,7 +140,7 @@ test('Spieltest: aus den Einstellungen im Pausenmenü kommt man mit Zurück und 
 });
 
 test('Spieltest: in normalem Chrome wird die Maus beim Klick ins Bild eingefangen', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await page.getByRole('button', { name: 'Alleine spielen' }).click();
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.waitForTimeout(500);

@@ -4,7 +4,7 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 type Any = any;
 
 async function solo(page: Page) {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.evaluate(() => { (window as Any).__game.game.roundsEnabled = false; });
   await page.locator('canvas').click();
@@ -76,12 +76,12 @@ test('Prüfung #16: nur ein Boden (kein Flimmern)', async ({ page }) => {
 
 async function coop(context: BrowserContext, guestInit?: () => void) {
   const host = await context.newPage();
-  await host.goto('./?netz=lokal');
+  await host.goto('./?netz=lokal&karte=siedlung');
   await host.getByRole('button', { name: 'Koop hosten' }).click();
   const code = (await host.locator('#raumcode').textContent())!.trim();
   const guest = await context.newPage();
   if (guestInit) await guest.addInitScript(guestInit);
-  await guest.goto('./?netz=lokal');
+  await guest.goto('./?netz=lokal&karte=siedlung');
   await guest.getByRole('button', { name: 'Koop beitreten' }).click();
   await guest.locator('.code-feld').first().click();
   await guest.keyboard.press('Backspace');

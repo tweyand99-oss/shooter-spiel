@@ -5,7 +5,7 @@ export type Any = any;
 
 /** Solo-Spiel starten, Runden aus, Spieler an (-2, 0, 0). */
 export async function startSolo(page: Page) {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.evaluate(() => {
     const g = (window as Any).__game.game;

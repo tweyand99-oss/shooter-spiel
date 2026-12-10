@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { startSolo, type Any } from './helpers';
 
 async function startWith(page: Page, figur: string) {
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game);
   await page.evaluate((f) => (window as Any).__game.setFigure(f), figur);
   await page.waitForTimeout(300);
