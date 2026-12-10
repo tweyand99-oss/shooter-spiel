@@ -5,7 +5,7 @@ import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDama
 import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
-import { MysteryBox, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mystery-box';
+import { MysteryBox, BOX_WEAPONS, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mystery-box';
 import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, stationAction, workshopOffers, type WallItem } from '../logic/shop';
 import { STATION_WEAPONS, PRESS_WORK_SEC, PRESS_PICKUP_SEC, pressCost, upgradedName, rollRarity, tryProc, AMMO_TYPES, AMMO_EFFECT, RARITY_NAMES, RARITY_COLORS, AMMO_TYPE_NAMES, type AmmoType } from '../logic/arsenal';
 import { Vest, VEST_TIERS, vestAction } from '../logic/vest';
@@ -2268,7 +2268,7 @@ export class Game {
         this.boxCycle[i] -= dt;
         if (this.boxCycle[i] <= 0) {
           this.boxCycle[i] = 0.15;
-          this.setBoxWeapon(i, WEAPON_IDS[Math.floor(Math.random() * WEAPON_IDS.length)]);
+          this.setBoxWeapon(i, BOX_WEAPONS[Math.floor(Math.random() * BOX_WEAPONS.length)]);
         }
         mesh.rotation.y += dt * 4;
         if (b.timer <= 0 && this.role !== 'gast') {

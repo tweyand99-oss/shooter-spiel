@@ -51,8 +51,8 @@ export const RARITY_DAMAGE = [1, 1.25, 1.5, 2, 2.5] as const;
 /** Preis, um diese Stufe zu erreichen (nur nacheinander). */
 export const RARITY_COSTS = [0, 1000, 2500, 5000, 10000] as const;
 export const RARITY_MAX = 4;
-/** Zufällige Seltenheit für Kisten-Waffen [C, BO7] in Prozent. */
-export const RARITY_BOX_WEIGHTS = [45, 30, 17, 7, 1] as const;
+/** Zufällige Seltenheit für Kisten-Waffen [C, BO7] in Prozent; mehr Streuung [T 10.12.]. */
+export const RARITY_BOX_WEIGHTS = [30, 30, 22, 13, 5] as const;
 
 export function rarityUpgradeCost(rarity: number): number | null {
   return rarity >= RARITY_MAX ? null : RARITY_COSTS[rarity + 1];
