@@ -4,6 +4,7 @@ import { InputManager } from './engine/input';
 import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
+import { buildFactoryMap } from './engine/factory-map';
 import { NetSession, BUSY_TEXT, FULL_TEXT, type NetBackend } from './engine/net';
 import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
@@ -18,6 +19,8 @@ import { Menu, codeInput } from './ui/menu';
 import { showSettings } from './ui/settings-menu';
 
 const params = new URLSearchParams(location.search);
+/** Karte: Fabrik „Glutwerk“ [T 10.12.]; die alte Siedlung nur noch für Tests (?karte=siedlung). */
+const mapName = params.get('karte') === 'siedlung' ? 'siedlung' : 'glutwerk';
 const backend: NetBackend = params.get('netz') === 'lokal' ? 'lokal' : 'peerjs';
 const canvas = document.getElementById('spiel') as HTMLCanvasElement;
 const fpsEl = document.getElementById('fps') as HTMLDivElement;
@@ -88,9 +91,9 @@ window.addEventListener('keydown', unlockAudio);
 
 // --- Spielstart --------------------------------------------------------------
 async function newGame(role: 'solo' | 'host' | 'gast', players: number, localIndex: number): Promise<Game> {
-  menu.show('Siedlung Glutfeld', { text: 'Karte wird geladen …' });
+  menu.show(mapName === 'glutwerk' ? 'Glutwerk' : 'Siedlung Glutfeld', { text: 'Karte wird geladen …' });
   const physics = await initPhysics();
-  const level = await buildLevel(buildGrayboxMap(), physics);
+  const level = await buildLevel(mapName === 'glutwerk' ? buildFactoryMap() : buildGrayboxMap(), physics);
   scene.add(level.scene);
   ground.removeFromParent(); // die Karte hat ihren eigenen Boden (sonst flimmert es)
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
@@ -449,6 +452,10 @@ function frame(now: number) {
     const q = auto.update(renderer.fps, dt);
     if (q !== quality) applyQuality(q);
   }
+  // Schatten folgen der Kamera (die Fabrik ist größer als der Schattenbereich)
+  sun.target.position.set(camera.position.x, 0, camera.position.z);
+  sun.position.set(camera.position.x - 30, 25, camera.position.z + 10);
+  sun.target.updateMatrixWorld();
   renderer.render(scene, camera);
   if (now - lastFpsUpdate > 250) {
     fpsEl.textContent = `${Math.round(renderer.fps)} FPS · ${quality}`;

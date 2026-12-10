@@ -16,3 +16,11 @@ Jeder neue Inhalt bekommt hier eine Zeile. Fremde Modelle wurden verkleinert/bea
 | figuren/vaelshira-the-crimson-shadowblade.glb | „VAELSHIRA // The Crimson Shadowblade“, Sketchfab | CC BY 4.0 | Atahan3D |
 | figuren/kavrina-the-urban-trailblazer.glb | „KAVRINA // The Urban Trailblazer“, Sketchfab | CC BY 4.0 | Atahan3D |
 | figuren/zelinne-the-olive-night-muse.glb | „ZELINNE // The Olive Night Muse“, Sketchfab | CC BY 4.0 | Atahan3D |
+
+## Texturen Fabrik „Glutwerk“ (`assets/texturen/`, 10.12.2026)
+
+Poly Haven (https://polyhaven.com), **CC0** (gemeinfrei, keine Namensnennung nötig), bezogen über die GitHub-Spiegel
+`zuujis-cc0/polyhaven-textures-concrete`, `-metal`, `-wood`; auf 512 px verkleinert (Farbe, Normal GL, ARM).
+concrete_floor_worn_001, concrete_floor_painted, brushed_concrete, concrete_wall_008, beige_wall_001,
+factory_wall, corrugated_iron_02, rusty_metal_02, container_side, painted_metal_shutter, metal_grate_rusty,
+rust_coarse_01, brown_planks_05.

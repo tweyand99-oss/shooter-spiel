@@ -12,7 +12,7 @@ async function typeCode(page: Page, code: string) {
 
 async function joinAs(context: BrowserContext, code: string): Promise<Page> {
   const guest = await context.newPage();
-  await guest.goto('./?netz=lokal');
+  await guest.goto('./?netz=lokal&karte=siedlung');
   await guest.getByRole('button', { name: 'Koop beitreten' }).click();
   await typeCode(guest, code);
   await guest.locator('#j-beitreten').click();
@@ -21,7 +21,7 @@ async function joinAs(context: BrowserContext, code: string): Promise<Page> {
 
 async function connect(context: BrowserContext, guestCount = 1) {
   const host = await context.newPage();
-  await host.goto('./?netz=lokal');
+  await host.goto('./?netz=lokal&karte=siedlung');
   await host.getByRole('button', { name: 'Koop hosten' }).click();
   const code = (await host.locator('#raumcode').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
@@ -86,7 +86,7 @@ test('Host verlässt das Spiel → Gast bekommt eine Meldung', async ({ context 
 
 test('Prüfschwerpunkt 1: Beitritt ohne Host scheitert nach höchstens 15 s mit klarer Meldung', async ({ page }) => {
   test.setTimeout(40_000);
-  await page.goto('./'); // echtes Internet-Backend (PeerJS)
+  await page.goto('./?karte=siedlung'); // echtes Internet-Backend (PeerJS)
   await page.getByRole('button', { name: 'Koop beitreten' }).click();
   await typeCode(page, 'XXXXX');
   const t0 = Date.now();
@@ -247,7 +247,7 @@ test('Koop bis 4: drei Gäste, jeder sieht alle Mitspieler mit Namen; Runde 1 ha
 test('Koop: später Beitritt schaut bis zur nächsten Runde zu', async ({ context }) => {
   test.setTimeout(60_000);
   const host = await context.newPage();
-  await host.goto('./?netz=lokal');
+  await host.goto('./?netz=lokal&karte=siedlung');
   await host.getByRole('button', { name: 'Koop hosten' }).click();
   const code = (await host.locator('#raumcode').textContent())!.trim();
   await host.locator('#lobby-start').click();

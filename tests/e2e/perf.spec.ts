@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 type Any = any;
 
 test('24 Zombies auf „mittel“: weniger als 120 Draw-Calls pro Bild', async ({ page }) => {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.evaluate(() => {
     const G = (window as Any).__game;
@@ -21,11 +21,11 @@ test('24 Zombies auf „mittel“: weniger als 120 Draw-Calls pro Bild', async (
 
 test('Schulteransicht mit animierter Nyxpaw + 24 Zombies: weniger als 135 Draw-Calls', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto('./');
+  await page.goto('./?karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game);
   await page.evaluate(() => (window as Any).__game.setFigure('nyxpaw'));
   await page.waitForTimeout(400);
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as Any).__game?.game);
   await page.evaluate(() => {
     const G = (window as Any).__game;

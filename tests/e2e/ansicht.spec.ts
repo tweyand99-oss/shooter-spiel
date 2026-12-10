@@ -88,7 +88,7 @@ for (const id of ['standard', 'kavrina', 'nyxpaw']) {
     test.setTimeout(90_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('./');
+    await page.goto('./?karte=siedlung');
     await page.waitForFunction(() => !!(window as Any).__game);
     await page.evaluate((f) => (window as Any).__game.setFigure(f), id);
     await page.waitForTimeout(300);

@@ -13,7 +13,7 @@ type G = {
 };
 
 async function start(page: Page) {
-  await page.goto('./?start=solo');
+  await page.goto('./?start=solo&karte=siedlung');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { game?: unknown } }).__game?.game);
   await page.evaluate(() => { (window as unknown as { __game: G }).__game.game.roundsEnabled = false; });
   await page.locator('canvas').click();
