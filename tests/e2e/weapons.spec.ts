@@ -170,7 +170,7 @@ test('RF2: Blitz springt nicht durch die Mauer, auch wenn nur dort ein Ziel steh
   expect(r.behind).toBe(false);
 });
 
-test('Ego-Ansicht: alle 22 Waffen bauen ein Modell ohne Fehler', async ({ page }) => {
+test('Ego-Ansicht: alle 27 Waffen bauen ein Modell ohne Fehler', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const r = await page.evaluate(() => {
@@ -185,8 +185,8 @@ test('Ego-Ansicht: alle 22 Waffen bauen ein Modell ohne Fehler', async ({ page }
     }
     return { n: ids.length, ok: ok.length };
   });
-  expect(r.n).toBe(22);
-  expect(r.ok).toBe(22);
+  expect(r.n).toBe(27);
+  expect(r.ok).toBe(27);
   expect(errors).toEqual([]);
 });
 

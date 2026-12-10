@@ -11,7 +11,8 @@ export const MAX_CARRIED = 2;
 
 /** Gewichte je Stufe [C]; Stufe 4 = Wunderwaffen. */
 const TIER_WEIGHT: Record<1 | 2 | 3 | 4, number> = { 1: 0.4, 2: 0.36, 3: 0.2, 4: 0.04 };
-const ALL = [...WEAPON_IDS] as WeaponId[];
+/** Kisten-Waffen: alle außer den Stations-Waffen (Design 2.4: „nicht in der Kiste“). */
+const ALL = WEAPON_IDS.filter((w) => !WEAPONS[w].station) as WeaponId[];
 
 /** Waffenkiste: zufällige Waffe nach Stufen-Gewichtung, zieht gelegentlich um. */
 export class MysteryBox {

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { ammoBoxPrice, ammoBoxFill, wallAction, wallAmmoPrice, needsAmmo, HoldBuy, HOLD_BUY_SEC, WALL_PRICES } from '../../src/logic/shop';
+import { ammoBoxPrice, ammoBoxFill, wallAction, wallAmmoPrice, needsAmmo, HoldBuy, HOLD_BUY_SEC, WALL_PRICES, stationAction, workshopOffers } from '../../src/logic/shop';
 import { WEAPONS } from '../../src/logic/weapons';
 
 test('Munitionskiste: Preis nach Stufe, aufgerüstet doppelt, Wunderwaffe 5.000', () => {
@@ -52,4 +52,22 @@ test('E halten: kauft nach 0,3 s genau einmal, erst nach Loslassen wieder; Zielw
   expect(h.update(true, dt, 'b')).toBe(false); // Ziel gewechselt → von vorn
   expect(h.progress).toBe(0);
   expect(h.update(true, 0.1, null)).toBe(false);
+});
+
+test('Munitionskiste rechnet mit den aufgerüsteten Werten', () => {
+  expect(ammoBoxFill({ id: 'smg', ammo: 0, reserve: 0, upgrade: 1, stats: { mag: 45, reserve: 240 } })).toEqual({ ammo: 45, reserve: 240 });
+});
+
+test('Spezialwaffen-Station: Waffe zum Preis, getragen = Munition zum halben Preis', () => {
+  expect(stationAction('granatwerfer', [])).toEqual({ action: 'waffe', cost: 4500 });
+  expect(stationAction('granatwerfer', [{ id: 'granatwerfer', ammo: 0, reserve: 0 }])).toEqual({ action: 'munition', cost: 2250, slot: 0 });
+});
+
+test('Werkstatt: nächste Seltenheit, dann 5 Munitionsarten; aktive Art nicht nochmal', () => {
+  const o = workshopOffers({ id: 'smg', rarity: 0, ammoType: 'blitz' });
+  expect(o).toHaveLength(6);
+  expect(o[0]).toMatchObject({ kind: 'seltenheit', to: 1, cost: 1000 });
+  expect(o.find((x) => x.kind === 'munition' && x.type === 'blitz')?.cost).toBeNull();
+  expect(o.find((x) => x.kind === 'munition' && x.type === 'frost')?.cost).toBe(5000);
+  expect(workshopOffers({ id: 'smg', rarity: 4, ammoType: null })[0].cost).toBeNull();
 });

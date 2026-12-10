@@ -16,6 +16,21 @@ export interface SnapPlayer {
   held: number;
   ammo: number;
   reserve: number;
+  /** Je getragener Waffe (Paket 2B): Bit 0–1 Aufrüst-Stufe, Bit 2–4 Seltenheit, Bit 5 liegt in der Presse. */
+  mods?: number[];
+  /** Je getragener Waffe: 0 = keine Munitionsart, sonst 1 + Index in AMMO_TYPES. */
+  ammoTypes?: number[];
+  /** Weste: Stufe 0 (keine) bis 3 und Haltbarkeit. */
+  vest?: number;
+  vestDur?: number;
+}
+
+/** Waffen-Zusatz in ein Byte packen (Aufrüstung, Seltenheit, Presse). */
+export function packMods(upgrade: number, rarity: number, inPress: boolean): number {
+  return (upgrade & 3) | ((rarity & 7) << 2) | (inPress ? 32 : 0);
+}
+export function unpackMods(b: number): { upgrade: number; rarity: number; inPress: boolean } {
+  return { upgrade: b & 3, rarity: (b >> 2) & 7, inPress: (b & 32) !== 0 };
 }
 /** s: Zustand (0 zumFenster, 1 reisst, 2 durch, 3 jagt, 4 tot) + 8 wenn kriechend. */
 /** k = Index in ZOMBIE_KINDS, a = Panzerung (Bit 0 Helm, Bit 1 Weste). */
@@ -107,6 +122,8 @@ export function encode(m: NetMsg): ArrayBuffer {
         w.u8(p.weapons[0] !== undefined ? WEAPON_IDS.indexOf(p.weapons[0]) : NO_WEAPON);
         w.u8(p.weapons[1] !== undefined ? WEAPON_IDS.indexOf(p.weapons[1]) : NO_WEAPON);
         w.u8(p.held); w.u16(p.ammo); w.u16(p.reserve === Infinity ? RESERVE_INFINITE : Math.min(p.reserve, RESERVE_INFINITE - 1));
+        w.u8(p.mods?.[0] ?? 0); w.u8(p.mods?.[1] ?? 0); w.u8(p.ammoTypes?.[0] ?? 0); w.u8(p.ammoTypes?.[1] ?? 0);
+        w.u8(p.vest ?? 0); w.u16(Math.round(p.vestDur ?? 0));
       }
       w.u8(m.zombies.length);
       for (const z of m.zombies) { w.u16(z.id); w.f32(z.p[0]); w.f32(z.p[1]); w.f32(z.p[2]); w.u8(z.s); w.f32(z.hp); w.u8(z.k); w.u8(z.a); }
@@ -143,7 +160,11 @@ export function decode(b: ArrayBuffer): NetMsg {
         const yaw = r.f32(), pitch = r.f32(), hp = r.f32(), crouched = r.u8() === 1;
         const w0 = r.u8(), w1 = r.u8();
         const weapons = [w0, w1].filter((x) => x !== NO_WEAPON).map((x) => WEAPON_IDS[x]);
-        players.push({ p, yaw, pitch, hp, crouched, weapons, held: r.u8(), ammo: r.u16(), reserve: ((v) => (v === RESERVE_INFINITE ? Infinity : v))(r.u16()) });
+        const held = r.u8(), ammo = r.u16(), reserve = ((v) => (v === RESERVE_INFINITE ? Infinity : v))(r.u16());
+        const mods = [r.u8(), r.u8()].slice(0, weapons.length);
+        const ammoTypes = [r.u8(), r.u8()].slice(0, weapons.length);
+        const vest = r.u8(), vestDur = r.u16();
+        players.push({ p, yaw, pitch, hp, crouched, weapons, held, ammo, reserve, mods, ammoTypes, vest, vestDur });
       }
       const zombies: SnapZombie[] = [];
       for (let n = r.u8(), i = 0; i < n; i++) {

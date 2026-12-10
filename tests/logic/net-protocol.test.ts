@@ -1,13 +1,13 @@
 import { test, expect } from 'vitest';
-import { encode, decode, makeRoomCode, ROOM_ALPHABET, packActions, unpackActions, SnapshotInterpolator, TickFilter, resolveHeld, type NetMsg } from '../../src/logic/net-protocol';
+import { encode, decode, makeRoomCode, ROOM_ALPHABET, packActions, unpackActions, SnapshotInterpolator, TickFilter, resolveHeld, packMods, unpackMods, type NetMsg } from '../../src/logic/net-protocol';
 
 // nur in float32 exakt darstellbare Werte, damit Gleichheit gilt
 const input: NetMsg = { t: 'input', seq: 77, move: [0.5, -1], look: [1.25, -0.5], actions: 0b1010, pressed: 0b10, p: [1.5, 0, -3.25], crouched: true };
 const snap: NetMsg = {
   t: 'snap', tick: 1234, round: 7, roundPause: false, gameOver: false,
   players: [
-    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg'], held: 0, ammo: 7, reserve: Infinity },
-    { p: [-2, 0.5, 4], yaw: 3, pitch: 0, hp: 100, crouched: true, weapons: ['lavawerfer', 'blitzspule'], held: 0, ammo: 6, reserve: 30 },
+    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg'], held: 0, ammo: 7, reserve: Infinity, mods: [0, packMods(3, 4, true)], ammoTypes: [0, 3], vest: 2, vestDur: 150 },
+    { p: [-2, 0.5, 4], yaw: 3, pitch: 0, hp: 100, crouched: true, weapons: ['lavawerfer', 'blitzspule'], held: 0, ammo: 6, reserve: 30, mods: [0, 0], ammoTypes: [0, 0], vest: 0, vestDur: 0 },
   ],
   zombies: [{ id: 3, p: [10.5, 0, -2], s: 4, hp: 150, k: 4, a: 3 }, { id: 9, p: [-1, 0, 0.25], s: 1, hp: 32.5, k: 7, a: 0 }],
   points: [1450, 990],
@@ -60,4 +60,9 @@ test('Prüfung #6: veraltete Schnappschüsse werden verworfen', () => {
 test('Prüfung #7: gehaltene Waffe vom Host wird kurz nach eigenem Wechsel ignoriert', () => {
   expect(resolveHeld(1, 0, 10.0, 10.3)).toBe(1); // eigener Wechsel vor < 300 ms → lokal bleibt
   expect(resolveHeld(1, 0, 10.4, 10.3)).toBe(0); // danach gilt der Host
+});
+
+test('Waffen-Zusatz: Aufrüstung, Seltenheit, Presse in einem Byte', () => {
+  expect(unpackMods(packMods(3, 4, true))).toEqual({ upgrade: 3, rarity: 4, inPress: true });
+  expect(unpackMods(packMods(1, 0, false))).toEqual({ upgrade: 1, rarity: 0, inPress: false });
 });

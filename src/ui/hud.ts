@@ -125,7 +125,8 @@ export class Hud {
     }
 
     const reloadHint = s.ammo === 0 && s.reserve > 0 && !s.reloading ? ` · ${s.reloadKey} Nachladen` : '';
-    const ammoHtml = `<span class="waffe">${s.weapon}</span><span class="zahl">${s.reloading ? 'Nachladen …' : `${s.ammo} <small>/ ${s.reserve === Infinity ? '∞' : s.reserve}</small>`}</span><span class="tipp">${reloadHint}</span>`;
+    const typ = s.ammoType ? ` <em class="art">◆ ${s.ammoType}</em>` : '';
+    const ammoHtml = `<span class="waffe"${s.weaponColor ? ` style="color:${s.weaponColor}"` : ''}>${s.weapon}${typ}</span><span class="zahl">${s.reloading ? 'Nachladen …' : `${s.ammo} <small>/ ${s.reserve === Infinity ? '∞' : s.reserve}</small>`}</span><span class="tipp">${reloadHint}</span>`;
     if (this.changed('ammo', ammoHtml)) {
       this.ammoEl.innerHTML = ammoHtml;
       this.ammoEl.classList.toggle('leer', s.ammo === 0);
