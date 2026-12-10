@@ -125,21 +125,21 @@ test('Feuerarten laut Plan', () => {
   expect(WEAPONS.kanonenrohr).toMatchObject({ mode: 'explosiv', splash: 4 });
   expect(WEAPONS.blitzspule).toMatchObject({ mode: 'kette', chain: 5 });
   expect(WEAPONS.frostrahler).toMatchObject({ mode: 'kegel', effect: 'frost', automatic: true, cone: { range: 9, deg: 14 } });
-  expect(WEAPONS.lavawerfer).toMatchObject({ mode: 'kegel', effect: 'brand', cone: { range: 7, deg: 22 } });
+  expect(WEAPONS.lavawerfer).toMatchObject({ mode: 'kegel', effect: 'brand', cone: { range: 9, deg: 24 } });
   expect(WEAPONS.schwerkraft.mode).toBe('wirbel');
 });
 
 test('Aufrüsten und Seltenheit wirken multiplikativ auf die wirksamen Werte', () => {
   const w = new WeaponState('smg');
-  expect(w.stats.damage).toBe(90);
+  expect(w.stats.damage).toBe(100);
   w.upgrade = 1;
-  expect(w.stats).toMatchObject({ damage: 180, mag: 45, reserve: 240 });
+  expect(w.stats).toMatchObject({ damage: 200, mag: 45, reserve: 240 });
   w.upgrade = 3;
   w.rarity = 4;
-  expect(w.stats.damage).toBe(90 * 4 * 2.5); // ×10
+  expect(w.stats.damage).toBe(100 * 4 * 2.5); // ×10
   expect(w.stats.reloadSec).toBeCloseTo(2.0 * 0.85);
   expect(w.stats.rpm).toBeCloseTo(750 * 1.15);
-  expect(w.base.damage).toBe(90);
+  expect(w.base.damage).toBe(100);
 });
 
 test('Waffe in der Schlackepresse schießt nicht', () => {

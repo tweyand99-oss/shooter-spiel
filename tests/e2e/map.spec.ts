@@ -28,8 +28,8 @@ test('Platzhalter-Siedlung: Marker, Navmesh und Wege', async ({ page }) => {
     };
   });
 
-  expect(r.spawns).toBe(8);
-  expect(r.barricades).toBe(4);
+  expect(r.spawns).toBe(12); // + 4 vor den Heckenfenstern
+  expect(r.barricades).toBe(8); // 4 Hausfenster + 4 Heckenfenster zur Straße
   expect(r.zones).toEqual([{ id: 'haus_links', cost: 750 }, { id: 'haus_rechts', cost: 750 }, { id: 'strasse', cost: 0 }]);
   expect(r.lava).toBe(3);
   expect(r.boxes).toBe(3);

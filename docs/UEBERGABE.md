@@ -29,7 +29,18 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Feinschliff CoD (10.12., T 09.12./10.12.):**
+- Wiederbeleben 1,5 s, mit Wiederkehr 0,75 s (`DOWN.reviveSec`, `PERK_EFFECT.reviveSec`).
+- Zombie-Gangart gemischt wie CoD (`speedShares`): Runde 1–3 alle gehen, 4–7 zunehmend joggen (25→70 %), ab 8 sprinten 20 % (+5 % je Runde, höchstens 70 %). Tempo 1,6 / 3,0 / 4,4 m/s – Sprinter bleiben unter dem Gehtempo des Spielers (4,5).
+- Ausdauer (`src/logic/stamina.ts`): 4 s Sprint, nach 0,5 s Pause in 2 s voll, leer erst ab 30 % wieder; Perk Ausdauer verdoppelt. Gelber Balken unten links, nur sichtbar, wenn nicht voll.
+- Rückstoß (`src/logic/recoil.ts`) je Waffenklasse, beim Zielen ×0,6, 70 % stellt sich zurück; nur beim Spieler mit der Kamera.
+- 4 Heckenfenster zur Straße (Graybox, `barrikade_strasse_1–4`) mit Spawns davor, ab Runde 1 nutzbar. Fenster-Zuordnung beim Spawn prüft jetzt die Außenseite (`isOutside`); Hunde kommen nur von Spawns, die vor keinem Fenster liegen.
+- Waffen: Wespe (MP5K) 100 Schaden wie CoD-MP5K (BO1 100→50); Funke 90, Brummer 120/600, Hornisse 85; MP-Streuung kleiner, MP-Reichweite voll bis 18 m (min 60 % ab 40 m). Mähdrescher 40×8, Lava-Werfer 90 Schaden, Kegel 9 m/24°. Nur die MP5K-Werte sind mit einer Quelle belegt, der Rest ist daran angelehnt. Kopf bleibt ×2,5 (Design), CoD-MPs hätten ×4.
+- Schlackepresse rüstet sofort auf, die Waffe bleibt in der Hand (T 10.12.: „direkt fertig“).
+- Offen: Laufgeschwindigkeit des Spielers unverändert (4,5 / 7 m/s) – keine gesicherte CoD-Quelle in m/s gefunden; 4-Spieler-Koop; Figuren.
+
 **Waffenkiste mehr Zufall (10.12., T: „oft nur 3 gleiche Waffen“):** Ursache war das Ziehen nach Stufen (Stufe 1 = 40 %, aber ohne Pistole nur 3 Waffen). Jetzt wie CoD: alle normalen Kisten-Waffen gleich wahrscheinlich, Wunderwaffen zusammen 4 % (`WONDER_CHANCE`), keine Wiederholungssperre (T: reiner Zufall). Seltenheit gestreuter: 30/30/22/13/5 % statt 45/30/17/7/1. Die Dreh-Animation zeigt nur noch echte Kisten-Waffen (`BOX_WEAPONS`).
+
 **Gemini-Review PR #18:** berechtigt und behoben: `aufbereiten.py` schreibt die TS-Liste ausdrücklich als UTF-8, prüft die Aufrufargumente und überspringt unerwartete ffmpeg-Zeilen. Unberechtigt: „TypeScript-Dateien fehlen“ – `zombie-voice.ts`, `zombie-voices.ts`, `zombie-sound-list.ts` und `tests/logic/zombie-voice.test.ts` sind in `main` (der Diff war für das Review wegen der 113 OGG-Dateien gekürzt).
 
 **Gemini-Review PR #17:** unberechtigt: „Waffenvergleich per Referenz beim Gast schlägt bei jedem Schnappschuss fehl“ – `applySnapshot` verwendet die vorhandenen `WeaponState`-Objekte weiter, die Referenz bleibt gleich.

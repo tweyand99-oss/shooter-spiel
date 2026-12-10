@@ -30,6 +30,8 @@ import { SPECIAL_ROUNDS } from '../logic/special-rounds';
 import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
 import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg } from '../logic/net-protocol';
+import { STAMINA } from '../logic/stamina';
+import { recoilKick } from '../logic/recoil';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
@@ -114,7 +116,7 @@ export interface BoxState {
   rarity?: number;
 }
 
-/** Schlackepresse je Spieler: leer → arbeitet (5 s) → fertig (20 s abholbar, sonst weg). */
+/** Schlackepresse je Spieler. Seit 10.12. rüstet sie sofort auf [T]; die Phasen bleiben für ältere Netz-Schnappschüsse. */
 export interface PressState {
   phase: 'leer' | 'arbeitet' | 'fertig';
   timer: number;
@@ -158,6 +160,8 @@ export interface HudState {
   maxHealth: number;
   /** Weste: Stufe 1–3 und Füllstand 0–1 (Paket 2B; fehlt = keine Weste). */
   vest?: { tier: number; frac: number };
+  /** Sprint-Ausdauer 0…1 (Balken nur sichtbar, wenn nicht voll). */
+  stamina: number;
   /** Leben der Mitspieler (Index, Leben 0–1). */
   mates: { index: number; points: number; health: number }[];
 }
@@ -183,6 +187,11 @@ export function keyLabel(a: Action, device: 'maus' | 'controller', bindings = DE
  * Eine laufende Partie: Spieler, Waffen, Zombies, Runden, Barrikaden,
  * Türen und Waffenkiste. Im Koop rechnet nur der Host diese Klasse voll.
  */
+
+/** Liegt p auf der Außenseite des Fensters (näher am Außen- als am Innenpunkt)? */
+function isOutside(b: BarricadeSpot, p: Vec3): boolean {
+  return Math.hypot(b.outside.x - p.x, b.outside.z - p.z) < Math.hypot(b.inside.x - p.x, b.inside.z - p.z);
+}
 export class Game {
   readonly slots: Slot[] = [];
   readonly zombies: ZombieSystem;
@@ -584,6 +593,7 @@ export class Game {
       weaponColor: w.rarity > 0 ? RARITY_COLORS[w.rarity] : w.upgrade > 0 ? '#ffb040' : undefined,
       ammoType: w.ammoType ? AMMO_TYPE_NAMES[w.ammoType] : undefined,
       vest: s.player.vest ? { tier: s.player.vest.tier, frac: s.player.vest.frac } : undefined,
+      stamina: s.player.stamina.value,
       ammo: w.ammo,
       reserve: w.reserve,
       reloading: w.reloading,
@@ -884,7 +894,7 @@ export class Game {
         const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
         if (inp.pressed('nachladen')) w.startReload(this.now);
         if (wantFire && w.tryFire(this.now)) {
-          this.view.fire();
+          this.fireFx(s, w);
           this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
         }
       }
@@ -1004,6 +1014,14 @@ export class Game {
     if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
   }
 
+  /** Mündungsbild und Rückstoß – nur für den Spieler, der hier die Kamera führt. */
+  private fireFx(s: Slot, w: WeaponState) {
+    if (s.index !== this.localIndex) return;
+    this.view.fire();
+    const [up, side] = recoilKick(w.stats.class, s.input.isDown('zielen'), Math.random);
+    s.player.kick(up, side);
+  }
+
   private shoot(s: Slot, w: WeaponState) {
     const origin = s.player.eye(new THREE.Vector3()) as THREE.Vector3;
     const aiming = s.input.isDown('zielen');
@@ -1046,7 +1064,7 @@ export class Game {
       case 'schiene':
         // erst aufladen, dann feuern (Richtung beim Auslösen)
         this.pendingRails.push({ slot: s.index, weapon: w, left: st.charge ?? 0.6 });
-        if (s.index === this.localIndex) this.view.fire();
+        this.fireFx(s, w);
         this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
         return;
       case 'kette': this.chainShot(s, origin, dir, w, add); break;
@@ -1061,7 +1079,7 @@ export class Game {
     }
 
     this.applyHits(s, w, hits);
-    if (s.index === this.localIndex) this.view.fire();
+    this.fireFx(s, w);
     this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
   }
 
@@ -1487,7 +1505,7 @@ export class Game {
     const open = this.level.data.zombieSpawns.filter((sp) => this.openZones.has(sp.zone));
     if (open.length === 0) return null;
     // Hunde kommen nur von der Straße (Spawns ohne Fenster in der Nähe) und jagen direkt
-    const street = open.filter((sp) => this.barricadeSpots.every((b) => Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z) >= 12));
+    const street = open.filter((sp) => !this.behindBarricade(sp.pos));
     const spawns = kind === 'hund' && street.length > 0 ? street : open;
     const sp = farFrom(spawns, (s) => s.pos);
     if (kind === 'hund') return this.zombies.spawn(sp.pos, health, zombieSpeed(r), undefined, undefined, 'hund');
@@ -1496,7 +1514,7 @@ export class Game {
     let best = 12;
     for (const b of this.barricadeSpots) {
       const d = Math.hypot(b.pos.x - sp.pos.x, b.pos.z - sp.pos.z);
-      if (d < best) { best = d; via = b; }
+      if (d < best && isOutside(b, sp.pos)) { best = d; via = b; }
     }
     // ohne Gullys auf der Karte wird ein Kriecher zum normalen Zombie
     const k = kind === 'kriecher' ? 'normal' : kind;
@@ -1601,6 +1619,7 @@ export class Game {
     s.player.maxHealth = b.maxHealth;
     if (s.player.health > b.maxHealth) s.player.health = b.maxHealth;
     s.player.speedMul = b.speed;
+    s.player.staminaFactor = s.perks.has('ausdauer') ? STAMINA.perkFactor : 1;
   }
 
   /** Neuer Zustand; allein gibt es einmal pro Spiel kostenloses Selbst-Aufstehen [T]. */
@@ -1828,6 +1847,11 @@ export class Game {
   updateBoards(spot: BarricadeSpot) {
     const boards = this.boardMeshes.get(spot.barricade.id);
     boards?.forEach((b, i) => { b.visible = i < spot.barricade.boards; });
+  }
+
+  /** Liegt der Punkt draußen vor einem Fenster (höchstens 12 m)? Dann muss ein Zombie dort hindurch. */
+  private behindBarricade(p: Vec3): boolean {
+    return this.barricadeSpots.some((b) => Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 12 && isOutside(b, p));
   }
 
   private nearestBarricade(p: Vec3): BarricadeSpot | null {
@@ -2116,12 +2140,12 @@ export class Game {
         const w = this.usableHeld(s);
         const cost = w ? pressCost(w.upgrade) : null;
         if (!w || cost === null || !s.wallet.trySpend(cost)) return;
-        w.inPress = true;
+        // sofort fertig [T 10.12.: „direkt fertig, nicht so lange“]: Stufe hoch, Munition voll, bleibt in der Hand
         w.cancelReload();
-        pr.phase = 'arbeitet'; pr.timer = PRESS_WORK_SEC; pr.weapon = w;
-        this.switchToUsable(s);
+        w.upgrade += 1;
+        w.refill();
         this.emit({ kind: 'kauf', player: s.index, what: `presse:${w.id}` });
-        this.emit({ kind: 'presse', player: s.index, phase: 'arbeitet', weapon: w.id });
+        this.emit({ kind: 'presse', player: s.index, phase: 'leer', weapon: w.id });
         return;
       }
       case 'werkstatt': {
@@ -2135,15 +2159,6 @@ export class Game {
         this.emit({ kind: 'kauf', player: s.index, what: `werkstatt:${o.kind === 'seltenheit' ? `selten${o.to}` : o.type}` });
         return;
       }
-    }
-  }
-
-  /** Gehaltene Waffe liegt in der Presse → auf eine benutzbare wechseln (wenn es eine gibt). */
-  private switchToUsable(s: Slot) {
-    const i = s.weapons.findIndex((x) => !x.inPress);
-    if (i >= 0 && i !== s.held) {
-      s.held = i;
-      if (s.index === this.localIndex) this.view.setWeapon(s.weapons[i].id);
     }
   }
 

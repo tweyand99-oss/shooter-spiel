@@ -4,6 +4,8 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PlayerInput } from '../logic/input-map';
 import { GRAVITY, type PhysicsWorld } from './physics';
 import type { Vec3 } from '../logic/vec3';
+import { Stamina } from '../logic/stamina';
+import { RecoilState } from '../logic/recoil';
 
 /** Bewegungswerte [C] laut Bauplan, beim Spieltest justierbar. */
 export const MOVE = {
@@ -48,6 +50,11 @@ export class Player {
   maxHealth: number = MOVE.maxHealth;
   /** Tempo-Faktor aus Perks (Ausdauer). */
   speedMul = 1;
+  /** Sprint-Ausdauer [T 09.12.]; `staminaFactor` 2 mit Perk Ausdauer. */
+  readonly stamina = new Stamina();
+  staminaFactor = 1;
+  /** Rückstoß, der sich von selbst zurückstellt. */
+  readonly recoil = new RecoilState();
   crouched = false;
   sliding = false;
   grounded = false;
@@ -93,6 +100,13 @@ export class Player {
     this.health = 0;
   }
 
+  /** Rückstoß eines Schusses anwenden (nur beim Spieler, der die Kamera führt). */
+  kick(up: number, side: number): void {
+    this.pitch = Math.min(PITCH_LIMIT, this.pitch + up);
+    this.yaw -= side;
+    this.recoil.add(up);
+  }
+
   update(dt: number, input: PlayerInput): void {
     this.clock += dt;
     if (this.dead) return;
@@ -100,7 +114,7 @@ export class Player {
     // Blick
     const [lx, ly] = input.look();
     this.yaw -= lx;
-    this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch + ly));
+    this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch + ly - this.recoil.tick(dt)));
 
     // Wunschrichtung in Weltkoordinaten
     const [mx, my] = input.move();
@@ -111,7 +125,8 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 1) { wx /= wl; wz /= wl; }
 
-    const sprinting = !this.downed && input.isDown('sprinten') && my > 0.5 && !this.crouched && this.grounded;
+    const sprinting = !this.downed && input.isDown('sprinten') && my > 0.5 && !this.crouched && this.grounded && this.stamina.canSprint;
+    this.stamina.tick(dt, sprinting && !this.sliding, this.staminaFactor);
 
     // Ducken / Rutschen (Ducken schaltet um, aus dem Sprint heraus wird gerutscht)
     if (input.pressed('ducken') && !this.downed) {

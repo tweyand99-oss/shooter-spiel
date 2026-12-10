@@ -48,7 +48,7 @@ test('Allein: zu Boden (−5 % Punkte, Pistole), nach 5 s kostenlos wieder auf; 
   expect(r.over).toBe(true);
 });
 
-test('Koop: Zombies ignorieren Liegende; Mitspieler belebt mit 3 s E halten wieder', async ({ page }) => {
+test('Koop: Zombies ignorieren Liegende; Mitspieler belebt mit 1,5 s E halten wieder', async ({ page }) => {
   await addMate(page);
   const r = await page.evaluate(() => {
     const w = window as Any;
@@ -59,9 +59,9 @@ test('Koop: Zombies ignorieren Liegende; Mitspieler belebt mit 3 s E halten wied
     const icon = game.sceneRef.getObjectByName('deko_wiederbeleben'); // nur für Mitspieler sichtbar → hier keins
     const before = { downed: s.player.downed, state: s.down.state, icon: !!icon?.visible, over: game.gameOver };
     w.__keys2.add('benutzen');
-    w.__step(2 * 60);
+    w.__step(1 * 60);
     const mid = s.down.revive;
-    w.__step(1.2 * 60);
+    w.__step(0.6 * 60);
     w.__keys2.delete('benutzen');
     return { before, mid, after: { downed: s.player.downed, hp: s.player.health } };
   });

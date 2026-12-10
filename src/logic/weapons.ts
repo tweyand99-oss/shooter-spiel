@@ -61,16 +61,16 @@ export interface WeaponStats {
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   pistole: { damage: 80, pellets: 1, rpm: 400, mag: 8, reserve: 80, reloadSec: 1.6, spreadDeg: 1, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, infinite: true, model: 'M1911' },
   revolver: { damage: 130, pellets: 1, rpm: 150, mag: 6, reserve: 84, reloadSec: 2.8, spreadDeg: 0.8, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, pierce: 1, model: 'Python' },
-  hornisse: { damage: 70, pellets: 1, rpm: 900, mag: 18, reserve: 144, reloadSec: 1.8, spreadDeg: 3.5, tier: 1, class: 'pistole', mode: 'treffer', automatic: true, model: 'CZ75 Auto' },
-  smg: { damage: 90, pellets: 1, rpm: 750, mag: 30, reserve: 120, reloadSec: 2.0, spreadDeg: 3, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K' },
-  brummer: { damage: 110, pellets: 1, rpm: 550, mag: 32, reserve: 160, reloadSec: 2.3, spreadDeg: 3, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MPL' },
-  funke: { damage: 75, pellets: 1, rpm: 1000, mag: 30, reserve: 150, reloadSec: 2.0, spreadDeg: 4, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'Spectre' },
+  hornisse: { damage: 85, pellets: 1, rpm: 900, mag: 18, reserve: 144, reloadSec: 1.8, spreadDeg: 3, tier: 1, class: 'pistole', mode: 'treffer', automatic: true, model: 'CZ75 Auto' },
+  smg: { damage: 100, pellets: 1, rpm: 750, mag: 30, reserve: 120, reloadSec: 2.0, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K' },
+  brummer: { damage: 120, pellets: 1, rpm: 600, mag: 32, reserve: 160, reloadSec: 2.3, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MPL' },
+  funke: { damage: 90, pellets: 1, rpm: 1000, mag: 30, reserve: 150, reloadSec: 2.0, spreadDeg: 2.8, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'Spectre' },
   sturmgewehr: { damage: 110, pellets: 1, rpm: 600, mag: 30, reserve: 150, reloadSec: 2.4, spreadDeg: 2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: true, model: 'AK-74u / M16' },
   hammerschlag: { damage: 150, pellets: 1, rpm: 300, mag: 20, reserve: 140, reloadSec: 2.6, spreadDeg: 1.2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'FAL' },
   feldkarabiner: { damage: 125, pellets: 1, rpm: 220, mag: 10, reserve: 80, reloadSec: 2.2, spreadDeg: 0.6, tier: 1, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'M14' },
   schrotflinte: { damage: 30, pellets: 8, rpm: 70, mag: 6, reserve: 54, reloadSec: 3.0, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: false, model: 'Stakeout' },
   zwilling: { damage: 32, pellets: 10, rpm: 300, mag: 2, reserve: 38, reloadSec: 2.4, spreadDeg: 10, tier: 2, class: 'schrot', mode: 'treffer', automatic: false, model: 'Olympia' },
-  maehdrescher: { damage: 28, pellets: 7, rpm: 300, mag: 12, reserve: 60, reloadSec: 3.2, spreadDeg: 9, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12' },
+  maehdrescher: { damage: 40, pellets: 8, rpm: 300, mag: 12, reserve: 72, reloadSec: 3.2, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12' },
   kettensaege: { damage: 130, pellets: 1, rpm: 700, mag: 100, reserve: 400, reloadSec: 5.0, spreadDeg: 3.5, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 1, model: 'HK21' },
   sturmglocke: { damage: 150, pellets: 1, rpm: 450, mag: 75, reserve: 300, reloadSec: 4.5, spreadDeg: 3, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 2, model: 'RPK' },
   langer_atem: { damage: 400, pellets: 1, rpm: 45, mag: 5, reserve: 50, reloadSec: 3.4, spreadDeg: 0.2, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 4, model: 'L96' },
@@ -81,7 +81,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   frostrahler: { damage: 60, pellets: 1, rpm: 600, mag: 100, reserve: 300, reloadSec: 3.0, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'kegel', automatic: true, cone: { range: 9, deg: 14 }, effect: 'frost', model: 'Winter\'s Howl' },
   // F3: Vorher 40 Schuss/min (1,5 s Pause) – fühlte sich wie Nachladen nach jedem Schuss an.
   schwerkraft: { damage: 0, pellets: 1, rpm: 100, mag: 3, reserve: 15, reloadSec: 3.2, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'wirbel', automatic: false, model: 'Gersh Device' },
-  lavawerfer: { damage: 40, pellets: 1, rpm: 900, mag: 120, reserve: 360, reloadSec: 3.5, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'kegel', automatic: true, cone: { range: 7, deg: 22 }, effect: 'brand', model: 'Flammenwerfer' },
+  lavawerfer: { damage: 90, pellets: 1, rpm: 900, mag: 120, reserve: 360, reloadSec: 3.5, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'kegel', automatic: true, cone: { range: 9, deg: 24 }, effect: 'brand', model: 'Flammenwerfer' },
   // Spezialwaffen-Station (Paket 2B): etwa gleich stark (Schaden je Sekunde ≈ 1.000–1.500 auf ein Ziel), Preis nach Handhabung [T/C].
   flammenwerfer: { damage: 70, pellets: 1, rpm: 900, mag: 100, reserve: 300, reloadSec: 3.0, spreadDeg: 0, tier: 2, class: 'spezial', mode: 'kegel', automatic: true, cone: { range: 6, deg: 20 }, effect: 'brand', station: true },
   nagelpistole: { damage: 110, pellets: 1, rpm: 800, mag: 50, reserve: 250, reloadSec: 2.2, spreadDeg: 2.5, tier: 2, class: 'spezial', mode: 'treffer', automatic: true, pierce: 1, station: true },
@@ -111,7 +111,7 @@ export const KILL_TARGETS: Record<WeaponClass, [number, number][]> = {
 /** Reichweite: voller Schaden bis `full` m, linear fallend bis `min`-Anteil bei `end` m. Ohne Eintrag kein Abfall. */
 export const FALLOFF: Partial<Record<WeaponClass, { full: number; end: number; min: number }>> = {
   pistole: { full: 15, end: 35, min: 0.6 },
-  mp: { full: 12, end: 30, min: 0.55 },
+  mp: { full: 18, end: 40, min: 0.6 }, // [T 09.12.: MPs zu schwach; CoD-MP5K 100→50]
   gewehr: { full: 30, end: 60, min: 0.7 },
   lmg: { full: 30, end: 60, min: 0.75 },
   schrot: { full: 6, end: 18, min: 0.25 },

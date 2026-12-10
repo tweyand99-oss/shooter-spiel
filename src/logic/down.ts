@@ -8,7 +8,7 @@ export const DOWN = {
   /** So lange bis zum Ausbluten [T „wie bei CoD“]. */
   bleedSec: 45,
   /** Wiederbeleben: E halten (mit Perk Wiederkehr 1,5 s, Paket 4). */
-  reviveSec: 3,
+  reviveSec: 1.5, // [T 09.12.: schneller]
   reviveRange: 1.5,
   /** Kriechen: Anteil des Gehtempos. */
   crawlFactor: 0.3,

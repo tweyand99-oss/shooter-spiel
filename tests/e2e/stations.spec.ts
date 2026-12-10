@@ -50,26 +50,21 @@ test('Westen: Q blättert die Stufen, Kauf, Schaden wird anteilig abgefangen, La
   await expect(page.locator('.hud-weste')).toBeVisible();
 });
 
-test('Schlackepresse: Waffe hinein, 5 s, abholen → Glüh-Wespe mit größerem Magazin', async ({ page }) => {
+test('Schlackepresse: sofort fertig → Glüh-Wespe mit größerem Magazin in der Hand', async ({ page }) => {
   await g(page, (game) => game.giveWeapon(0, 'smg'));
   await standAt(page, 'presse');
   expect(await prompt(page)).toContain('Wespe aufrüsten (Stufe 1) – 3000');
   await holdE(page);
-  const mid = await g(page, (game) => ({ inPress: game.local.weapons.find((w: Any) => w.id === 'smg').inPress, held: game.local.weapons[game.local.held].id, phase: game.local.press.phase })) as Any;
-  expect(mid).toEqual({ inPress: true, held: 'pistole', phase: 'arbeitet' });
-  await page.evaluate(() => (window as Any).__step(5.2 * 60));
-  expect(await prompt(page)).toContain('Glüh-Wespe nehmen');
-  await holdE(page);
-  const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { id: w.id, up: w.upgrade, ammo: w.ammo, dmg: w.stats.damage, name: game.hud().weapon }; });
-  expect(r).toEqual({ id: 'smg', up: 1, ammo: 45, dmg: 180, name: 'Glüh-Wespe' });
+  const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { id: w.id, up: w.upgrade, ammo: w.ammo, dmg: w.stats.damage, name: game.hud().weapon, inPress: w.inPress, phase: game.local.press.phase }; });
+  expect(r).toEqual({ id: 'smg', up: 1, ammo: 45, dmg: 200, name: 'Glüh-Wespe', inPress: false, phase: 'leer' });
 });
 
-test('Schlackepresse: nicht abgeholt → Waffe nach 20 s weg', async ({ page }) => {
+test('Schlackepresse: aufgerüstete Waffe bleibt (kein Abholen, nichts verfällt)', async ({ page }) => {
   await g(page, (game) => game.giveWeapon(0, 'smg'));
   await standAt(page, 'presse');
   await holdE(page);
   await page.evaluate(() => (window as Any).__step(26 * 60));
-  expect(await g(page, (game) => game.local.weapons.map((w: Any) => w.id))).toEqual(['pistole']);
+  expect(await g(page, (game) => game.local.weapons.map((w: Any) => `${w.id}:${w.upgrade}`))).toEqual(['pistole:0', 'smg:1']);
 });
 
 test('Werkstatt: Seltenheit Grün, dann mit Q Munitionsart Brand kaufen', async ({ page }) => {
@@ -82,7 +77,7 @@ test('Werkstatt: Seltenheit Grün, dann mit Q Munitionsart Brand kaufen', async 
   expect(await prompt(page)).toContain('Munitionsart Brand – 5000');
   await holdE(page);
   const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { rar: w.rarity, typ: w.ammoType, dmg: w.stats.damage, held: w.id, color: game.hud().weaponColor }; });
-  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 113, held: 'smg', color: '#5fd35f' });
+  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 125, held: 'smg', color: '#5fd35f' });
 });
 
 test('Spezialwaffen-Station: Flammenwerfer 3.000, Q → Nagelpistole 3.500', async ({ page }) => {

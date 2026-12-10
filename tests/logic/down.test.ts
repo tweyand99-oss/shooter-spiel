@@ -1,3 +1,4 @@
+import { PERK_EFFECT } from '../../src/logic/perks';
 import { test, expect } from 'vitest';
 import { DownState, DOWN, allDown, downPenalty, respawnWeapons, MoneyRequests, REQUEST_SEC } from '../../src/logic/down';
 
@@ -15,24 +16,25 @@ test('Ausbluten nach 45 s ohne Hilfe', () => {
   expect(d.state).toBe('tot');
 });
 
-test('Wiederbeleben: 3 s E halten; Loslassen setzt zurück; Uhr steht dabei', () => {
+test('Wiederbeleben: 1,5 s E halten; Loslassen setzt zurück; Uhr steht dabei', () => {
   const d = new DownState();
   d.goDown(false);
   d.tick(10, false);
-  d.tick(2, true);
+  d.tick(1, true);
   expect(d.revive).toBeCloseTo(2 / 3);
   d.tick(0.1, false); // losgelassen
   expect(d.revive).toBe(0);
   expect(d.bleedLeft).toBeCloseTo(DOWN.bleedSec - 10.1);
-  expect(d.tick(2.9, true)).toBeNull();
+  expect(d.tick(1.4, true)).toBeNull();
   expect(d.tick(0.2, true)).toBe('wiederbelebt');
   expect(d.state).toBe('lebt');
 });
 
-test('Perk-Wiederbeleben in 1,5 s', () => {
+test('Perk-Wiederbeleben in 0,75 s', () => {
   const d = new DownState();
   d.goDown(false);
-  expect(d.tick(1.6, true, 1.5)).toBe('wiederbelebt');
+  expect(d.tick(0.7, true, PERK_EFFECT.reviveSec)).toBeNull();
+  expect(d.tick(0.1, true, PERK_EFFECT.reviveSec)).toBe('wiederbelebt');
 });
 
 test('Allein: einmal kostenlos nach 5 s selbst aufstehen, danach Spielende', () => {

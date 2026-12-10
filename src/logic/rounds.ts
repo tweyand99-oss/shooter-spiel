@@ -16,10 +16,25 @@ export function zombieHealth(round: number): number {
   return Math.round(950 * Math.pow(1.1, round - 9));
 }
 
-export function zombieSpeed(round: number): ZombieSpeed {
-  if (round <= 3) return 'gehen';
-  if (round <= 7) return 'laufen';
-  return 'rennen';
+/**
+ * Gangart-Anteile je Runde wie bei CoD [T 09.12.: „Zombies viel zu schnell“]: Runde 1–3 gehen alle,
+ * ab Runde 4 joggen immer mehr, ab Runde 8 sprinten einige (höchstens 70 %), die übrigen joggen.
+ * Liefert { laufen, rennen } als Anteile 0…1; der Rest geht.
+ */
+export function speedShares(round: number): { laufen: number; rennen: number } {
+  if (round <= 3) return { laufen: 0, rennen: 0 };
+  if (round <= 7) return { laufen: 0.25 + 0.15 * (round - 4), rennen: 0 };
+  const rennen = Math.min(0.7, 0.2 + 0.05 * (round - 8));
+  return { laufen: 1 - rennen, rennen };
+}
+
+/** Gangart eines neuen Zombies, gezogen nach `speedShares`. */
+export function zombieSpeed(round: number, rng: () => number = Math.random): ZombieSpeed {
+  const { laufen, rennen } = speedShares(round);
+  const r = rng();
+  if (r < rennen) return 'rennen';
+  if (r < rennen + laufen) return 'laufen';
+  return 'gehen';
 }
 
 /** Gleichzeitig lebende Zombies (Leistungsgrenze). */

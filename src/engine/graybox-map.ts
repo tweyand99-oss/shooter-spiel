@@ -70,10 +70,25 @@ export function buildGrayboxMap(): THREE.Group {
   root.add(street);
 
   // Einfriedung der Straße: Hecken links/rechts der Häuser und an beiden Enden
-  wall('hecke_n', mat.hecke, -20, -8, -6, -8, 2.2);
-  wall('hecke_n2', mat.hecke, 6, -8, 20, -8, 2.2);
-  wall('hecke_s', mat.hecke, -20, 8, -6, 8, 2.2);
-  wall('hecke_s2', mat.hecke, 6, 8, 20, 8, 2.2);
+  // In jeder Hecke ein Fenster zur Straße [T 09.12.: auch bei verschlossenen Türen Punkte sammeln]
+  const HECKEN_FENSTER = 13;
+  const gap = (x: number): [number, number] => [x - 0.7, x + 0.7];
+  wall('hecke_n', mat.hecke, -20, -8, -6, -8, 2.2, [gap(-HECKEN_FENSTER)]);
+  wall('hecke_n2', mat.hecke, 6, -8, 20, -8, 2.2, [gap(HECKEN_FENSTER)]);
+  wall('hecke_s', mat.hecke, -20, 8, -6, 8, 2.2, [gap(-HECKEN_FENSTER)]);
+  wall('hecke_s2', mat.hecke, 6, 8, 20, 8, 2.2, [gap(HECKEN_FENSTER)]);
+  let nr = 0;
+  for (const zh of [-8, 8]) {
+    for (const x of [-HECKEN_FENSTER, HECKEN_FENSTER]) {
+      nr++;
+      box(`deko_bruestung_hecke_${nr}`, mat.hecke, x, 0.45, zh, 1.4, 0.9, 0.3);
+      const sperre = box(`sperre_fenster_hecke_${nr}`, mat.hecke, x, 1.5, zh, 1.4, 3, 0.3);
+      sperre.visible = false;
+      // Barrikade: lokale +Z zeigt zur Straße; der Zombie kommt von draußen hinter der Hecke
+      marker(`barrikade_strasse_${nr}`, x, 0, zh, zh < 0 ? 0 : Math.PI);
+      marker(`zombie_spawn_strasse_${4 + nr}`, x, 0, zh < 0 ? -12 : 12);
+    }
+  }
   wall('mauer_w', mat.hecke, -20, -8, -20, 8, 2.2);
   wall('mauer_o', mat.hecke, 20, -8, 20, 8, 2.2);
 
