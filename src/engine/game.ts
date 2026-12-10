@@ -678,6 +678,10 @@ export class Game {
     };
   }
 
+  /** Gast: zuletzt angewandte Perks/Waffen (Perks nur bei Änderung neu anwenden). */
+  private guestPerkMask = -1;
+  private guestWeaponKey = '';
+
   /** Gast: Schnappschuss vom Host übernehmen. */
   applySnapshot(m: Extract<NetMsg, { t: 'snap' }>, recvTimeSec: number) {
     this.lastSnap = m;
@@ -741,8 +745,13 @@ export class Game {
       });
       // Perks (Paket 4): Tempo, höchstes Leben, Waffen-Buffs auch beim Gast für Bewegung und Anzeige
       const perkMask = me.perks ?? 0;
-      if (perkMask !== packPerks(ls.perks)) ls.perks = unpackPerks(perkMask);
-      this.applyPerks(ls); // billig: setBuffs ändert nur bei neuen Werten
+      const weaponKey = ls.weapons.map((x) => x.id).join(',');
+      if (perkMask !== this.guestPerkMask || weaponKey !== this.guestWeaponKey) {
+        this.guestPerkMask = perkMask;
+        this.guestWeaponKey = weaponKey;
+        ls.perks = unpackPerks(perkMask);
+        this.applyPerks(ls); // nur bei neuen Perks oder neuen Waffen
+      }
       const tier = me.vest ?? 0;
       if (tier === 0) ls.player.vest = null;
       else {
@@ -1408,7 +1417,16 @@ export class Game {
     const fist = s.perks.has('faustschlag');
     const meleeDmg = (s.butcher ? BUTCHER_KNIFE.damage : MELEE.damage) * (fist ? PERK_EFFECT.meleeFactor : 1);
     const res = this.zombies.hit(best, 'koerper', meleeDmg, s.index);
-    if (fist && res === 'lebt') this.zombies.shove(best, dir.x, dir.z, PERK_EFFECT.shove); // Faustschlag schleudert weg
+    if (fist && res === 'lebt') {
+      // Faustschlag schleudert weg – aber nie durch eine Wand (Strahl gegen die Welt begrenzt die Weite)
+      const from = this.chest(best);
+      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      this.raycaster.set(from, flat);
+      this.raycaster.far = PERK_EFFECT.shove + 0.5;
+      const wall = this.raycaster.intersectObjects(this.worldMeshes, false)[0];
+      const dist = wall ? Math.max(0, wall.distance - 0.5) : PERK_EFFECT.shove;
+      this.zombies.shove(best, flat.x, flat.z, dist);
+    }
     this.meleeKill = false;
     if (res === 'lebt') s.wallet.earn('treffer');
     // Treffer-Ereignis: Ton beim Schläger, Marker beim Gast (über die Koop-Weitergabe)
