@@ -6,6 +6,8 @@ import { Wallet } from '../logic/economy';
 import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
 import { MysteryBox, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mystery-box';
+import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, type WallItem } from '../logic/shop';
+import { buildShopView, wallItemName } from './shop-view';
 import type { Vec3 } from '../logic/vec3';
 import type { Level } from './map-loader';
 import type { PhysicsWorld } from './physics';
@@ -69,6 +71,10 @@ export interface Slot {
   weapons: WeaponState[];
   held: number;
   meleeCooldown: number;
+  /** Schlachtermesser gekauft (Paket 2A). */
+  butcher: boolean;
+  /** Kaufen per „E halten“. */
+  hold: HoldBuy;
   connected: boolean;
   /** Koop-Host: Figur des Gastes, Lage kommt vom Netz. */
   remote: boolean;
@@ -100,7 +106,20 @@ export interface HudState {
   boss?: { name: string; frac: number };
   /** Restsekunden „Doppelte Punkte“. */
   doubleSec?: number;
+  /** Kaufhinweis: reicht das Geld? (sonst ausgegraut) */
+  promptAfford: boolean;
+  /** Fortschritt beim „E halten“ (0–1). */
+  holdProgress: number;
+  /** Höchstes Leben (für die Lebensleiste). */
+  maxHealth: number;
+  /** Weste: Stufe 1–3 und Füllstand 0–1 (Paket 2B; fehlt = keine Weste). */
+  vest?: { tier: number; frac: number };
+  /** Leben der Mitspieler (Index, Leben 0–1). */
+  mates: { index: number; points: number; health: number }[];
 }
+
+/** Kaufziel in Reichweite. */
+interface ShopTarget { key: string; text: string; cost: number | null; wall?: WallItem; ammoBox?: boolean }
 
 const PAD_NAMES: Record<number, string> = {
   0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'Back', 9: 'Start', 10: 'L3', 11: 'R3', 12: '▲', 13: '▼', 14: '◀', 15: '▶',
@@ -122,7 +141,10 @@ export class Game {
   readonly rounds: RoundManager;
   readonly barricadeSpots: BarricadeSpot[];
   readonly box: MysteryBox;
-  readonly boxState: BoxState = { phase: 'bereit', timer: 0, owner: -1, weapon: null };
+  /** Waffenkiste je Spieler (Index = Spieler): im Koop zieht jeder unabhängig (Design 2.8). */
+  readonly boxStates: BoxState[] = [0, 1].map(() => ({ phase: 'bereit' as const, timer: 0, owner: -1, weapon: null }));
+  /** Ziehung des lokalen Spielers. */
+  get boxState(): BoxState { return this.boxStates[this.localIndex]; }
   readonly openZones = new Set<string>(['strasse']);
   readonly localIndex: number;
   roundsEnabled = true;
@@ -152,9 +174,9 @@ export class Game {
   private readonly worldMeshes: THREE.Object3D[] = [];
   private readonly boardMeshes = new Map<string, THREE.Mesh[]>();
   private readonly boxMesh: THREE.Group;
-  private readonly boxWeaponMesh: THREE.Group;
-  private boxShown: WeaponId | null = null;
-  private boxCycle = 0;
+  private readonly boxWeaponMeshes: THREE.Group[] = [];
+  private readonly boxShown: (WeaponId | null)[] = [null, null];
+  private readonly boxCycle = [0, 0];
   private readonly view: WeaponView;
   private eventCbs: ((e: GameEvent) => void)[] = [];
   private readonly sceneRef: THREE.Scene;
@@ -249,12 +271,17 @@ export class Game {
     const glow = new THREE.PointLight(0x7fd0ff, 2, 4, 2);
     glow.position.y = 1.2;
     this.boxMesh.add(crate, glow);
-    this.boxWeaponMesh = new THREE.Group();
-    this.boxWeaponMesh.position.y = 1.0;
-    this.boxWeaponMesh.visible = false;
-    this.boxMesh.add(this.boxWeaponMesh);
+    for (let i = 0; i < 2; i++) {
+      const wm = new THREE.Group();
+      wm.position.y = 1.0;
+      wm.visible = false;
+      this.boxMesh.add(wm);
+      this.boxWeaponMeshes.push(wm);
+    }
     scene.add(this.boxMesh);
     this.placeBox();
+
+    scene.add(buildShopView(level.data));
 
     this.view = new WeaponView(camera, scene, opts.maxDecals ?? 60);
     this.localAvatar = makeAvatar(scene);
@@ -284,7 +311,7 @@ export class Game {
     const player = new Player(this.physics, start);
     player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
     const slot: Slot = {
-      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, connected: true,
+      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), connected: true,
       remote: this.role === 'host' && index !== this.localIndex,
     };
     this.slots[index] = slot;
@@ -391,7 +418,7 @@ export class Game {
       if (s.player.dead) continue;
       if (s.index === this.localIndex) this.applyAimAssist(s, dt);
       this.updateWeapons(s, dt);
-      this.updateInteraction(s);
+      this.updateInteraction(s, dt);
       this.applyLava(s, dt);
       this.applyHazards(s, dt);
       const d = this.drops.tryPickup(s.player.position);
@@ -494,6 +521,10 @@ export class Game {
       round: this.role === 'gast' && this.lastSnap ? this.lastSnap.round : this.rounds.round,
       roundPause: this.role === 'gast' && this.lastSnap ? this.lastSnap.roundPause : this.rounds.pauseSecondsLeft > 0,
       prompt: s.player.dead ? null : this.promptFor(s),
+      promptAfford: s.player.dead ? true : this.promptAfford(s),
+      holdProgress: s.hold.progress,
+      maxHealth: 100,
+      mates: this.mates(),
       device: s.input.device,
       gameOver: this.gameOver,
       lowHealth: s.player.health < 40,
@@ -501,6 +532,20 @@ export class Game {
       boss: this.bossHud(),
       doubleSec: this.drops.doubleActive ? this.drops.doubleLeft : undefined,
     };
+  }
+
+  /** Mitspieler (nicht der lokale) für den HUD-Rand. */
+  private mates(): HudState['mates'] {
+    const out: HudState['mates'] = [];
+    if (this.role === 'gast' && this.lastSnap) {
+      this.lastSnap.players.forEach((p, i) => { if (i !== this.localIndex) out.push({ index: i, points: this.lastSnap!.points[i] ?? 0, health: Math.max(0, p.hp) / 100 }); });
+      return out;
+    }
+    for (const x of this.slots) {
+      if (!x?.connected || x.index === this.localIndex) continue;
+      out.push({ index: x.index, points: x.wallet.points, health: Math.max(0, x.player.health) / 100 });
+    }
+    return out;
   }
 
   private bossHud(): HudState['boss'] {
@@ -593,16 +638,27 @@ export class Game {
         break;
       }
       case 'kiste': {
-        const b = this.boxState;
-        b.phase = data.state as BoxState['phase'];
-        b.weapon = (data.weapon as WeaponId) ?? null;
-        b.owner = Number(data.owner ?? -1);
-        b.timer = b.phase === 'dreht' ? BOX_SPIN_SEC : b.phase === 'angebot' ? BOX_TAKE_SEC : 3;
+        // owner = Spieler der Ziehung; −1 = Umzug beendet (alle zurücksetzen)
+        const owner = Number(data.owner ?? -1);
+        const phase = data.state as BoxState['phase'];
         this.box.spotIndex = Number(data.spot ?? 0);
-        if (b.phase === 'bereit') { this.boxWeaponMesh.visible = false; this.placeBox(); }
-        if (b.phase === 'angebot' && b.weapon) this.setBoxWeapon(b.weapon);
+        for (let i = 0; i < this.boxStates.length; i++) {
+          if (owner >= 0 && i !== owner) continue;
+          const b = this.boxStates[i];
+          b.phase = phase;
+          b.weapon = (data.weapon as WeaponId) ?? null;
+          b.owner = owner;
+          b.timer = phase === 'dreht' ? BOX_SPIN_SEC : phase === 'angebot' ? BOX_TAKE_SEC : 3;
+          if (phase === 'bereit') this.resetBox(i);
+          if (phase === 'angebot' && b.weapon) this.setBoxWeapon(i, b.weapon);
+        }
+        if (phase === 'bereit' && owner < 0) this.placeBox();
         break;
       }
+      case 'kauf':
+        // Schlachtermesser: der Gast braucht es nur für den Kaufhinweis (Schaden rechnet der Host)
+        if (data.what === 'messer' && this.slots[Number(data.player)]) this.slots[Number(data.player)].butcher = true;
+        break;
       case 'zone':
         this.openZone(String(data.zone));
         break;
@@ -647,9 +703,10 @@ export class Game {
       // Mündungsfeuer und Wechsel sofort zeigen; Treffer rechnet der Host
       const w = s.weapons[s.held];
       w.update(this.now);
+      s.hold.update(inp.isDown('benutzen'), dt, this.shopTarget(s)?.key ?? null); // nur Anzeige, gekauft wird beim Host
       s.meleeCooldown -= dt;
       if (inp.pressed('nahkampf') && s.meleeCooldown <= 0) {
-        s.meleeCooldown = MELEE.cooldownSec;
+        s.meleeCooldown = s.butcher ? BUTCHER_KNIFE.cooldownSec : MELEE.cooldownSec;
         const d = this.aimDirRaw(s);
         s.player.push(d.x, d.z, MELEE.lunge); // Ausfallschritt lokal, Treffer rechnet der Host
       }
@@ -713,7 +770,7 @@ export class Game {
       if (!was && w.reloading) this.emit({ kind: 'nachladen', player: s.index });
     }
     if (inp.pressed('nahkampf') && s.meleeCooldown <= 0) {
-      s.meleeCooldown = MELEE.cooldownSec;
+      s.meleeCooldown = s.butcher ? BUTCHER_KNIFE.cooldownSec : MELEE.cooldownSec;
       this.melee(s);
       return;
     }
@@ -741,16 +798,16 @@ export class Game {
   }
 
   /** Waffenmodell über der Kiste zeigen. */
-  private setBoxWeapon(id: WeaponId) {
-    if (this.boxShown === id) return;
-    this.boxShown = id;
-    for (const c of [...this.boxWeaponMesh.children]) {
+  private setBoxWeapon(i: number, id: WeaponId) {
+    if (this.boxShown[i] === id) return;
+    this.boxShown[i] = id;
+    for (const c of [...this.boxWeaponMeshes[i].children]) {
       c.removeFromParent();
       c.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
     }
     const model = buildWeaponModel(id);
     model.position.z = WEAPON_SHAPES[id].len / 2; // mittig über der Kiste
-    this.boxWeaponMesh.add(model);
+    this.boxWeaponMeshes[i].add(model);
   }
 
   /** Waffe in die Hand geben (wie aus der Kiste genommen). */
@@ -1021,7 +1078,7 @@ export class Game {
     if (!s.remote) s.player.push(dir.x, dir.z, MELEE.lunge);
     if (!best) return;
     this.meleeKill = true;
-    const res = this.zombies.hit(best, 'koerper', MELEE.damage, s.index);
+    const res = this.zombies.hit(best, 'koerper', s.butcher ? BUTCHER_KNIFE.damage : MELEE.damage, s.index);
     this.meleeKill = false;
     if (res === 'lebt') s.wallet.earn('treffer');
     // Treffer-Ereignis: Ton beim Schläger, Marker beim Gast (über die Koop-Weitergabe)
@@ -1302,15 +1359,56 @@ export class Game {
     return !!spot && Math.hypot(p.x - spot.x, p.z - spot.z) < INTERACT_RANGE + 0.3;
   }
 
+  /** Punkte eines Spielers (beim Gast aus dem letzten Abgleich). */
+  private pointsOf(s: Slot): number {
+    if (this.role === 'gast' && this.lastSnap) return this.lastSnap.points[s.index] ?? 0;
+    return s.wallet.points;
+  }
+
+  /** Kaufstelle in Reichweite: Wandkauf oder Munitionskiste (Paket 2A). */
+  private shopTarget(s: Slot): ShopTarget | null {
+    const p = s.player.position;
+    const key = keyLabel('benutzen', s.input.device, this.bindingsOf(s));
+    let best: ShopTarget | null = null;
+    let bd = INTERACT_RANGE;
+    this.level.data.wallBuys.forEach((w, i) => {
+      if (!(w.item in WALL_PRICES)) return;
+      const d = Math.hypot(p.x - w.pos.x, p.z - w.pos.z);
+      if (d >= bd) return;
+      const item = w.item as WallItem;
+      const act = wallAction(item, s.weapons, s.butcher);
+      const name = wallItemName(item);
+      let text: string, cost: number | null;
+      if (act.action === 'nichts') { text = act.reason === 'voll' ? `${name}: Munition voll` : `${name} gekauft`; cost = null; }
+      else if (act.action === 'munition') { text = `${key} halten: Munition ${name} – ${act.cost}`; cost = act.cost; }
+      else { text = `${key} halten: ${name} kaufen – ${act.cost}`; cost = act.cost; }
+      bd = d;
+      best = { key: `wand${i}`, text, cost, wall: item };
+    });
+    this.level.data.ammoBoxes.forEach((a, i) => {
+      const d = Math.hypot(p.x - a.pos.x, p.z - a.pos.z);
+      if (d >= bd) return;
+      const w = s.weapons[s.held];
+      const price = ammoBoxPrice(w.id, w.upgrade > 0);
+      bd = d;
+      best = needsAmmo(w)
+        ? { key: `muni${i}`, text: `${key} halten: Munition kaufen – ${price}`, cost: price, ammoBox: true }
+        : { key: `muni${i}`, text: 'Munitionskiste: Munition voll', cost: null, ammoBox: true };
+    });
+    return best;
+  }
+
   private promptFor(s: Slot): string | null {
     const key = keyLabel('benutzen', s.input.device, this.bindingsOf(s));
     const p = s.player.position;
     if (this.nearBox(p)) {
-      const b = this.boxState;
+      const b = this.boxStates[s.index];
+      if (this.boxMoving) return 'Die Kiste zieht um …';
       if (b.phase === 'bereit') return `${key} Waffenkiste – ${this.box.cost}`;
-      if (b.phase === 'angebot' && b.owner === s.index && b.weapon) return `${key} ${WEAPON_NAMES[b.weapon]} nehmen`;
-      if (b.phase === 'umzug') return 'Die Kiste zieht um …';
+      if (b.phase === 'angebot' && b.weapon) return `${key} ${WEAPON_NAMES[b.weapon]} nehmen`;
     }
+    const shop = this.shopTarget(s);
+    if (shop) return shop.text;
     const door = this.nearestDoor(p);
     if (door) return `${key} Tür öffnen – ${door.cost}`;
     const bar = this.nearestBarricade(p);
@@ -1318,30 +1416,75 @@ export class Game {
     return null;
   }
 
-  private updateInteraction(s: Slot) {
+  /** Reicht das Geld für das, was der Hinweis anbietet? */
+  private promptAfford(s: Slot): boolean {
+    const p = s.player.position;
+    if (this.nearBox(p) && !this.boxMoving && this.boxStates[s.index].phase === 'bereit') return this.pointsOf(s) >= this.box.cost;
+    const shop = this.shopTarget(s);
+    if (shop) return shop.cost === null || this.pointsOf(s) >= shop.cost;
+    const door = this.nearestDoor(p);
+    if (door) return this.pointsOf(s) >= door.cost;
+    return true;
+  }
+
+  /** Läuft gerade ein Umzug der Kiste (gilt für beide Spieler)? */
+  private get boxMoving(): boolean {
+    return this.boxStates.some((b) => b.phase === 'umzug');
+  }
+
+  /** Kauf an einer Kaufstelle ausführen (nur Host/Einzelspieler). */
+  private buyAt(s: Slot, t: ShopTarget) {
+    if (t.wall) {
+      const act = wallAction(t.wall, s.weapons, s.butcher);
+      if (act.action === 'nichts' || !s.wallet.trySpend(act.cost)) return;
+      if (act.action === 'messer') {
+        s.butcher = true;
+        this.emit({ kind: 'kauf', player: s.index, what: 'messer' });
+      } else if (act.action === 'munition') {
+        s.weapons[act.slot].refill();
+        this.emit({ kind: 'kauf', player: s.index, what: `munition:${t.wall}` });
+      } else {
+        this.giveWeapon(s.index, t.wall as WeaponId);
+        this.emit({ kind: 'kauf', player: s.index, what: `waffe:${t.wall}` });
+      }
+      return;
+    }
+    if (t.ammoBox) {
+      const w = s.weapons[s.held];
+      if (!needsAmmo(w) || !s.wallet.trySpend(ammoBoxPrice(w.id, w.upgrade > 0))) return;
+      const fill = ammoBoxFill(w);
+      w.ammo = fill.ammo;
+      w.reserve = fill.reserve;
+      this.emit({ kind: 'kauf', player: s.index, what: `munitionskiste:${w.id}` });
+    }
+  }
+
+  private updateInteraction(s: Slot, dt: number) {
     const p = s.player.position;
     const input = this.inputOf(s);
-    // Waffenkiste
-    if (this.nearBox(p) && input.pressed('benutzen')) {
-      const b = this.boxState;
+    // Waffenkiste: jeder Spieler hat seine eigene Ziehung (Koop gleichzeitig möglich)
+    if (this.nearBox(p) && input.pressed('benutzen') && !this.boxMoving) {
+      const b = this.boxStates[s.index];
       if (b.phase === 'bereit' && s.wallet.trySpend(this.box.cost)) {
         b.phase = 'dreht'; b.timer = BOX_SPIN_SEC; b.owner = s.index; b.weapon = null;
         this.emit({ kind: 'kauf', player: s.index, what: 'kiste' });
-        this.emit({ kind: 'kiste', state: 'dreht', spot: this.box.spotIndex, owner: b.owner });
+        this.emit({ kind: 'kiste', state: 'dreht', spot: this.box.spotIndex, owner: s.index });
         return;
       }
-      if (b.phase === 'angebot' && b.owner === s.index && b.weapon) {
-        const next = takeWeapon(s.weapons.map((w) => w.id), s.held, b.weapon);
-        const states = next.carried.map((id) => s.weapons.find((w) => w.id === id) ?? new WeaponState(id));
-        s.weapons = states;
-        s.held = next.held;
-        if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
-        b.phase = 'bereit'; b.weapon = null; b.owner = -1;
-        this.boxWeaponMesh.visible = false;
-        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
+      if (b.phase === 'angebot' && b.weapon) {
+        this.giveWeapon(s.index, b.weapon);
+        this.resetBox(s.index);
+        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: s.index });
         return;
       }
     }
+    // Kaufstellen: Taste kurz halten
+    const shop = this.shopTarget(s);
+    if (s.hold.update(input.isDown('benutzen'), dt, shop?.key ?? null) && shop) {
+      this.buyAt(s, shop);
+      return;
+    }
+    if (shop) return; // an einer Kaufstelle keine Tür/Barrikade daneben auslösen
     // Tür kaufen
     const door = this.nearestDoor(p);
     if (door && input.pressed('benutzen')) {
@@ -1374,47 +1517,63 @@ export class Game {
     if (spot) this.boxMesh.position.set(spot.x, spot.y, spot.z);
   }
 
+  /** Ziehung eines Spielers beenden, Modell ausblenden. */
+  private resetBox(i: number) {
+    const b = this.boxStates[i];
+    b.phase = 'bereit'; b.weapon = null; b.owner = -1;
+    this.boxWeaponMeshes[i].visible = false;
+  }
+
+  /** Waffen über der Kiste: im Koop nebeneinander, allein mittig. */
+  private boxOffset(i: number): number {
+    return this.slots.filter((x) => x?.connected).length > 1 ? (i === 0 ? -0.35 : 0.35) : 0;
+  }
+
   private updateBox(dt: number) {
-    const b = this.boxState;
-    if (b.phase === 'bereit') return;
-    b.timer -= dt;
-    if (b.phase === 'dreht') {
-      // wechselnde Waffen-Silhouette über der Kiste
-      this.boxWeaponMesh.visible = true;
-      // beim Drehen wechseln die gezeigten Waffen
-      this.boxCycle -= dt;
-      if (this.boxCycle <= 0) {
-        this.boxCycle = 0.15;
-        this.setBoxWeapon(WEAPON_IDS[Math.floor(Math.random() * WEAPON_IDS.length)]);
-      }
-      this.boxWeaponMesh.rotation.y += dt * 4;
-      if (b.timer <= 0 && this.role !== 'gast') {
-        const owner = this.slots[b.owner];
-        const res = this.box.roll(Math.random, owner ? owner.weapons.map((w) => w.id) : [], (i) => this.openZones.has(this.level.data.boxSpotZones[i]));
-        if (res === 'umzug') {
-          if (owner) owner.wallet.points += this.box.cost; // Geld zurück
-          b.phase = 'umzug'; b.timer = 3; b.weapon = null;
-          this.boxWeaponMesh.visible = false;
-          this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: b.owner });
-        } else {
-          b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
-          this.setBoxWeapon(res);
-          this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: b.owner });
+    for (let i = 0; i < this.boxStates.length; i++) {
+      const b = this.boxStates[i];
+      const mesh = this.boxWeaponMeshes[i];
+      if (b.phase === 'bereit') continue;
+      b.timer -= dt;
+      mesh.position.x = this.boxOffset(i);
+      if (b.phase === 'dreht') {
+        mesh.visible = true;
+        // beim Drehen wechseln die gezeigten Waffen
+        this.boxCycle[i] -= dt;
+        if (this.boxCycle[i] <= 0) {
+          this.boxCycle[i] = 0.15;
+          this.setBoxWeapon(i, WEAPON_IDS[Math.floor(Math.random() * WEAPON_IDS.length)]);
         }
-      }
-    } else if (b.phase === 'angebot') {
-      this.boxWeaponMesh.rotation.y += dt * 1.5;
-      if (b.timer <= 0) {
-        b.phase = 'bereit'; b.weapon = null; b.owner = -1;
-        this.boxWeaponMesh.visible = false;
-        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
-      }
-    } else if (b.phase === 'umzug') {
-      this.boxMesh.position.y += dt * 2;
-      if (b.timer <= 0) {
-        b.phase = 'bereit'; b.owner = -1;
-        this.placeBox();
-        this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
+        mesh.rotation.y += dt * 4;
+        if (b.timer <= 0 && this.role !== 'gast') {
+          const owner = this.slots[i];
+          // Umzug nur, wenn der andere Spieler gerade nicht zieht oder ein Angebot hat
+          const otherBusy = this.boxStates.some((o, k) => k !== i && o.phase !== 'bereit');
+          const res = this.box.roll(Math.random, owner ? owner.weapons.map((w) => w.id) : [], (k) => !otherBusy && this.openZones.has(this.level.data.boxSpotZones[k]));
+          if (res === 'umzug') {
+            if (owner) owner.wallet.points += this.box.cost; // Geld zurück
+            b.phase = 'umzug'; b.timer = 3; b.weapon = null;
+            mesh.visible = false;
+            this.emit({ kind: 'kiste', state: 'umzug', spot: this.box.spotIndex, owner: i });
+          } else {
+            b.phase = 'angebot'; b.timer = BOX_TAKE_SEC; b.weapon = res;
+            this.setBoxWeapon(i, res);
+            this.emit({ kind: 'kiste', state: 'angebot', weapon: res, spot: this.box.spotIndex, owner: i });
+          }
+        }
+      } else if (b.phase === 'angebot') {
+        mesh.rotation.y += dt * 1.5;
+        if (b.timer <= 0 && this.role !== 'gast') {
+          this.resetBox(i);
+          this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: i });
+        }
+      } else if (b.phase === 'umzug') {
+        this.boxMesh.position.y += dt * 2;
+        if (b.timer <= 0) {
+          b.phase = 'bereit'; b.owner = -1;
+          this.placeBox();
+          if (this.role !== 'gast') this.emit({ kind: 'kiste', state: 'bereit', spot: this.box.spotIndex, owner: -1 });
+        }
       }
     }
   }

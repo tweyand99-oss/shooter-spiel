@@ -54,3 +54,11 @@ test('erkennt gully_* als Kriecher-Spawns', () => {
   const d = parseMarkers([n('spieler_start_1'), n('gully_1', -8, 0, 1), n('Gully_2.001', 6, 0, 1)]);
   expect(d.gullies).toEqual([{ x: -8, y: 0, z: 1 }, { x: 6, y: 0, z: 1 }]);
 });
+
+test('Paket 2: Wandkäufe, Munitionskisten und Stationen', () => {
+  const d = parseMarkers([n('spieler_start_1'), n('Wandkauf_SMG', 1, 0, 2), n('wandkauf_schlachtermesser_2.001'), n('munitionskiste_1', 3, 0, 3), n('station_presse')]);
+  expect(d.wallBuys.map((w) => w.item)).toEqual(['smg', 'schlachtermesser']);
+  expect(d.wallBuys[0].pos).toEqual({ x: 1, y: 0, z: 2 });
+  expect(d.ammoBoxes).toHaveLength(1);
+  expect(d.stations.map((s) => s.kind)).toEqual(['presse']);
+});

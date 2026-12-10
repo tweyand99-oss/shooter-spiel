@@ -18,6 +18,12 @@ export interface MapData {
   zones: { id: string; cost: number }[];
   /** Gullydeckel: hier kommen Kriecher heraus (immer auf offener Straße). */
   gullies: Vec3[];
+  /** Wandkäufe (Kreidezeichnung): `wandkauf_<gegenstand>`; rot = Blickrichtung der Wand (lokale +Z zeigt zum Spieler). */
+  wallBuys: { item: string; pos: Vec3; rot: number }[];
+  /** Munitionskisten: `munitionskiste_<nr>`. */
+  ammoBoxes: { pos: Vec3; rot: number }[];
+  /** Weitere Kaufstationen (Paket 2B): `station_<art>` (z. B. spezial, weste, presse, werkstatt). */
+  stations: { kind: string; pos: Vec3; rot: number }[];
 }
 
 const copy = (v: Vec3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
@@ -25,11 +31,11 @@ const copy = (v: Vec3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
 /**
  * Erkennt Spiel-Objekte einer Karte an ihren Namen (Groß-/Kleinschreibung egal):
  * spieler_start_*, zombie_spawn_<zone>_<nr>, barrikade_*, waffenkiste_*,
- * lava_* (Radius = scale.x), zone_<id>_<kosten>, gully_*.
+ * lava_* (Radius = scale.x), zone_<id>_<kosten>, gully_*, wandkauf_<gegenstand>, munitionskiste_*, station_<art>.
  * Blender-Endungen wie „.001“ werden abgeschnitten.
  */
 export function parseMarkers(nodes: MarkerNode[]): MapData {
-  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], boxSpotZones: [], lava: [], zones: [], gullies: [] };
+  const d: MapData = { playerStarts: [], zombieSpawns: [], barricades: [], boxSpots: [], boxSpotZones: [], lava: [], zones: [], gullies: [], wallBuys: [], ammoBoxes: [], stations: [] };
   const boxNames: string[] = [];
 
   for (const node of nodes) {
@@ -48,6 +54,14 @@ export function parseMarkers(nodes: MarkerNode[]): MapData {
       boxNames.push(name.slice('waffenkiste_'.length));
     } else if (name.startsWith('lava_')) {
       d.lava.push({ pos: copy(node.position), radius: node.scale.x });
+    } else if (name.startsWith('wandkauf_')) {
+      const item = name.slice('wandkauf_'.length).replace(/_\d+$/, '');
+      if (item) d.wallBuys.push({ item, pos: copy(node.position), rot: node.rotationY });
+    } else if (name.startsWith('munitionskiste_')) {
+      d.ammoBoxes.push({ pos: copy(node.position), rot: node.rotationY });
+    } else if (name.startsWith('station_')) {
+      const kind = name.slice('station_'.length).replace(/_\d+$/, '');
+      if (kind) d.stations.push({ kind, pos: copy(node.position), rot: node.rotationY });
     } else if (name.startsWith('gully_')) {
       d.gullies.push(copy(node.position));
     } else if (name.startsWith('zone_')) {

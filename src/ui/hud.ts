@@ -8,6 +8,14 @@ export class Hud {
   private readonly roundEl: HTMLDivElement;
   private readonly ammoEl: HTMLDivElement;
   private readonly pointsEl: HTMLDivElement;
+  private readonly healthFill: HTMLElement;
+  private readonly healthBar: HTMLDivElement;
+  private readonly vestRow: HTMLDivElement;
+  private readonly vestFill: HTMLElement;
+  private readonly vestTier: HTMLSpanElement;
+  private readonly matesEl: HTMLDivElement;
+  private readonly holdFill: HTMLElement;
+  private readonly promptText: HTMLSpanElement;
   private readonly promptEl: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
   private readonly crossEl: HTMLDivElement;
@@ -35,8 +43,29 @@ export class Hud {
     this.flash = el('div', 'hud-flash');
     this.roundEl = el('div', 'hud-runde');
     this.ammoEl = el('div', 'hud-munition');
-    this.pointsEl = el('div', 'hud-punkte');
+    // unten links: Runde | Punkte, Lebensleiste, Westenleiste
+    const left = el('div', 'hud-links');
+    const status = el('div', 'hud-status');
+    this.pointsEl = el('div', 'punkte');
+    this.healthBar = el('div', 'hud-balken leben');
+    this.healthFill = document.createElement('i');
+    this.healthBar.appendChild(this.healthFill);
+    this.vestRow = el('div', 'hud-weste');
+    this.vestTier = document.createElement('span');
+    const vestBar = el('div', 'hud-balken weste');
+    this.vestFill = document.createElement('i');
+    vestBar.appendChild(this.vestFill);
+    this.vestRow.append(this.vestTier, vestBar);
+    this.vestRow.hidden = true;
+    status.append(this.pointsEl, this.healthBar, this.vestRow);
+    left.append(this.roundEl, status);
+    this.matesEl = el('div', 'hud-mitspieler');
     this.promptEl = el('div', 'hud-hinweis');
+    this.promptText = document.createElement('span');
+    const hold = el('div', 'halten');
+    this.holdFill = document.createElement('i');
+    hold.appendChild(this.holdFill);
+    this.promptEl.append(this.promptText, hold);
     this.toastEl = el('div', 'hud-meldung');
     this.crossEl = el('div', 'hud-fadenkreuz');
     this.bossEl = el('div', 'hud-boss');
@@ -50,7 +79,7 @@ export class Hud {
     this.doubleEl.hidden = true;
     this.specialEl = el('div', 'hud-sonder');
     this.specialEl.hidden = true;
-    this.root.append(this.vignette, this.flash, this.roundEl, this.ammoEl, this.pointsEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl, this.specialEl);
+    this.root.append(this.vignette, this.flash, left, this.matesEl, this.ammoEl, this.promptEl, this.toastEl, this.crossEl, this.bossEl, this.doubleEl, this.specialEl);
     parent.appendChild(this.root);
     this.visible = false;
   }
@@ -102,13 +131,32 @@ export class Hud {
       this.ammoEl.classList.toggle('leer', s.ammo === 0);
     }
 
-    const pts = s.points.map((p, i) => `<div class="${i === localIndex ? 'ich' : 'mit'}"><span>${i === localIndex ? 'Du' : 'Mitspieler'}</span><b>${p}</b></div>`).join('');
-    if (this.changed('pts', pts)) this.pointsEl.innerHTML = pts;
-
-    if (this.changed('prompt', s.prompt ?? '')) {
-      this.promptEl.textContent = s.prompt ?? '';
-      this.promptEl.hidden = !s.prompt;
+    const own = String(s.points[localIndex] ?? 0);
+    if (this.changed('pts', own)) this.pointsEl.textContent = own;
+    const hp = Math.max(0, Math.min(1, s.health / s.maxHealth));
+    const hpW = `${(hp * 100).toFixed(0)}%`;
+    if (this.changed('hp', hpW)) {
+      this.healthFill.style.width = hpW;
+      this.healthBar.classList.toggle('knapp', hp < 0.35);
     }
+    const vest = s.vest ? `${s.vest.tier}|${(s.vest.frac * 100).toFixed(0)}` : '';
+    if (this.changed('vest', vest)) {
+      this.vestRow.hidden = !s.vest;
+      if (s.vest) {
+        this.vestTier.textContent = ['I', 'II', 'III'][s.vest.tier - 1] ?? '';
+        this.vestFill.style.width = `${(s.vest.frac * 100).toFixed(0)}%`;
+      }
+    }
+    const mates = s.mates.map((m) => `<div><span>Mitspieler</span><b>${m.points}</b><div class="hud-balken"><i style="width:${(m.health * 100).toFixed(0)}%"></i></div></div>`).join('');
+    if (this.changed('mates', mates)) this.matesEl.innerHTML = mates;
+
+    if (this.changed('prompt', `${s.prompt ?? ''}|${s.promptAfford}`)) {
+      this.promptText.textContent = s.prompt ?? '';
+      this.promptEl.hidden = !s.prompt;
+      this.promptEl.classList.toggle('arm', !s.promptAfford); // zu wenig Punkte → ausgegraut
+    }
+    const hold = `${(s.holdProgress * 100).toFixed(0)}%`;
+    if (this.changed('hold', hold)) this.holdFill.style.width = hold;
     if (this.changed('dead', String(s.dead))) this.crossEl.hidden = s.dead;
 
     const dbl = s.doubleSec !== undefined ? `2× Punkte · ${Math.ceil(s.doubleSec)} s` : '';

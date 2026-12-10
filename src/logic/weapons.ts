@@ -162,6 +162,8 @@ export function headshotsToKill(id: WeaponId, hp: number): number {
 export class WeaponState {
   readonly id: WeaponId;
   readonly stats: WeaponStats;
+  /** Aufrüst-Stufe der Schlackepresse (0 = nicht aufgerüstet; Paket 2B). */
+  upgrade = 0;
   ammo: number;
   reserve: number;
   reloading = false;
