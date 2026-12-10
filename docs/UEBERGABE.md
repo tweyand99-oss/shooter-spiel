@@ -18,6 +18,8 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen/ungetestet:** Stationen haben keine Kollision (Platzhalter); verwirrte Zombies haben noch kein eigenes Aussehen; Koop mit Stationen nur über Logik/Schnappschuss-Test geprüft.
 
+**Gemini-Review PR #11:** berechtigt und behoben: Granaten-Bogen mit gröberen Abschnitten (1/15 s, höchstens 3 s → höchstens 45 Strahlen je Abschuss statt 120), Schwerkraft als Konstante. Unberechtigt: „Schienen-Schüsse stapeln“ – Feuerrate 50/min (1,2 s) ist länger als die Ladezeit 0,6 s; „Waffe in der Presse schießt weiter“ – `WeaponState.tryFire` prüft `inPress` (Test in `weapons.test.ts`); Neuanlagen von Vektoren je Schuss (nicht je Bild) sind unkritisch; Aufteilen der `Game`-Klasse ist ein Umbau, den AGENTS.md ohne Rückfrage nicht vorsieht.
+
 **Nächster Schritt:** Paket 3 Koop und Tod.
 
 ---
