@@ -61,22 +61,22 @@ export interface WeaponStats {
  * die Schadenshöhe folgt der Zielkurve in KILL_TARGETS (Test: tests/logic/weapon-curve.test.ts).
  */
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
-  pistole: { damage: 80, pellets: 1, rpm: 400, mag: 8, reserve: 80, reloadSec: 1.6, spreadDeg: 1, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, infinite: true, model: 'M1911' },
-  revolver: { damage: 130, pellets: 1, rpm: 150, mag: 6, reserve: 84, reloadSec: 2.8, spreadDeg: 0.8, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, pierce: 1, model: 'Python' },
-  hornisse: { damage: 85, pellets: 1, rpm: 900, mag: 18, reserve: 144, reloadSec: 1.8, spreadDeg: 3, tier: 1, class: 'pistole', mode: 'treffer', automatic: true, model: 'CZ75 Auto' },
-  smg: { damage: 100, pellets: 1, rpm: 732, mag: 30, reserve: 120, reloadSec: 2.8, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K / BO6 C9' },
-  brummer: { damage: 120, pellets: 1, rpm: 600, mag: 32, reserve: 160, reloadSec: 2.3, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MPL' },
-  funke: { damage: 90, pellets: 1, rpm: 1000, mag: 30, reserve: 150, reloadSec: 2.0, spreadDeg: 2.8, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'Spectre' },
+  pistole: { damage: 40, headMul: 4, pellets: 1, rpm: 400, mag: 8, reserve: 80, reloadSec: 1.6, spreadDeg: 1, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, infinite: true, model: 'M1911' },
+  revolver: { damage: 60, headMul: 4, pellets: 1, rpm: 150, mag: 6, reserve: 84, reloadSec: 2.8, spreadDeg: 0.8, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, pierce: 1, model: 'Python' },
+  hornisse: { damage: 35, headMul: 4, pellets: 1, rpm: 900, mag: 18, reserve: 144, reloadSec: 1.8, spreadDeg: 3, tier: 1, class: 'pistole', mode: 'treffer', automatic: true, model: 'CZ75 Auto' },
+  smg: { damage: 45, headMul: 4, pellets: 1, rpm: 732, mag: 30, reserve: 120, reloadSec: 2.8, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K / BO6 C9' },
+  brummer: { damage: 50, headMul: 4, pellets: 1, rpm: 600, mag: 32, reserve: 160, reloadSec: 2.3, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MPL' },
+  funke: { damage: 40, headMul: 4, pellets: 1, rpm: 1000, mag: 30, reserve: 150, reloadSec: 2.0, spreadDeg: 2.8, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'Spectre' },
   sturmgewehr: { damage: 59, headMul: 4.65, pellets: 1, rpm: 800, mag: 30, reserve: 150, reloadSec: 2.86, spreadDeg: 2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: true, model: 'BO6 XM4' },
-  hammerschlag: { damage: 150, pellets: 1, rpm: 300, mag: 20, reserve: 140, reloadSec: 2.6, spreadDeg: 1.2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'FAL' },
-  feldkarabiner: { damage: 125, pellets: 1, rpm: 220, mag: 10, reserve: 80, reloadSec: 2.2, spreadDeg: 0.6, tier: 1, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'M14' },
-  schrotflinte: { damage: 30, pellets: 8, rpm: 63, mag: 6, reserve: 54, reloadSec: 3.0, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: false, model: 'Stakeout / BO6 Marine SP' },
-  zwilling: { damage: 32, pellets: 10, rpm: 300, mag: 2, reserve: 38, reloadSec: 2.4, spreadDeg: 10, tier: 2, class: 'schrot', mode: 'treffer', automatic: false, model: 'Olympia' },
-  maehdrescher: { damage: 40, pellets: 8, rpm: 300, mag: 10, reserve: 70, reloadSec: 3.13, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12 / BO6 Maelstrom' },
-  kettensaege: { damage: 130, pellets: 1, rpm: 700, mag: 100, reserve: 400, reloadSec: 5.0, spreadDeg: 3.5, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 1, model: 'HK21' },
-  sturmglocke: { damage: 150, pellets: 1, rpm: 450, mag: 75, reserve: 300, reloadSec: 4.5, spreadDeg: 3, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 2, model: 'RPK' },
-  langer_atem: { damage: 400, pellets: 1, rpm: 45, mag: 5, reserve: 50, reloadSec: 3.4, spreadDeg: 0.2, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 4, model: 'L96' },
-  habicht: { damage: 260, pellets: 1, rpm: 180, mag: 10, reserve: 60, reloadSec: 2.8, spreadDeg: 0.4, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 2, model: 'Dragunov' },
+  hammerschlag: { damage: 100, headMul: 4.65, pellets: 1, rpm: 300, mag: 20, reserve: 140, reloadSec: 2.6, spreadDeg: 1.2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'FAL' },
+  feldkarabiner: { damage: 95, headMul: 4.65, pellets: 1, rpm: 220, mag: 10, reserve: 80, reloadSec: 2.2, spreadDeg: 0.6, tier: 1, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'M14' },
+  schrotflinte: { damage: 45, headMul: 2, pellets: 8, rpm: 63, mag: 6, reserve: 54, reloadSec: 3.0, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: false, model: 'Stakeout / BO6 Marine SP' },
+  zwilling: { damage: 40, headMul: 2, pellets: 10, rpm: 300, mag: 2, reserve: 38, reloadSec: 2.4, spreadDeg: 10, tier: 2, class: 'schrot', mode: 'treffer', automatic: false, model: 'Olympia' },
+  maehdrescher: { damage: 35, headMul: 2, pellets: 8, rpm: 300, mag: 10, reserve: 70, reloadSec: 3.13, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12 / BO6 Maelstrom' },
+  kettensaege: { damage: 90, headMul: 4, pellets: 1, rpm: 700, mag: 100, reserve: 400, reloadSec: 5.0, spreadDeg: 3.5, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 1, model: 'HK21' },
+  sturmglocke: { damage: 75, headMul: 4, pellets: 1, rpm: 450, mag: 75, reserve: 300, reloadSec: 4.5, spreadDeg: 3, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 2, model: 'RPK' },
+  langer_atem: { damage: 400, headMul: 5, pellets: 1, rpm: 45, mag: 5, reserve: 50, reloadSec: 3.4, spreadDeg: 0.2, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 4, model: 'L96' },
+  habicht: { damage: 200, headMul: 5, pellets: 1, rpm: 180, mag: 10, reserve: 60, reloadSec: 2.8, spreadDeg: 0.4, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 2, model: 'Dragunov' },
   bolzer: { damage: 340, pellets: 1, rpm: 60, mag: 1, reserve: 20, reloadSec: 1.6, spreadDeg: 0.3, tier: 2, class: 'spezial', mode: 'treffer', automatic: false, pierce: 3, model: 'Armbrust' },
   kanonenrohr: { damage: 900, pellets: 1, rpm: 50, mag: 1, reserve: 12, reloadSec: 3.0, spreadDeg: 0.5, tier: 3, class: 'spezial', mode: 'explosiv', automatic: false, splash: 4, model: 'China Lake' },
   blitzspule: { damage: 900, pellets: 1, rpm: 120, mag: 12, reserve: 60, reloadSec: 2.8, spreadDeg: 0, tier: 4, class: 'wunder', mode: 'kette', automatic: false, chain: 5, model: 'Ray Gun / Wunderwaffe' },
@@ -100,23 +100,25 @@ export const CLASS_MAIN: Partial<Record<WeaponClass, WeaponId>> = {
 /** Zielkurve: Kopfschüsse bis Kill (normaler Zombie, nah, nicht aufgerüstet) in Runde 1 / 5 / 10 / 15 als [min, max]. */
 export const KILL_TARGET_ROUNDS = [1, 5, 10, 15] as const;
 export const KILL_TARGETS: Record<WeaponClass, [number, number][]> = {
-  pistole: [[1, 2], [3, 4], [5, 5], [8, 8]],
-  mp: [[2, 2], [3, 4], [5, 5], [7, 7]],
-  gewehr: [[1, 2], [2, 3], [4, 4], [6, 6]],
-  schrot: [[1, 1], [1, 1], [2, 2], [3, 3]],
-  lmg: [[1, 2], [2, 2], [3, 3], [5, 5]],
-  scharf: [[1, 1], [1, 1], [1, 1], [1, 2]],
+  // [T 10.12.: „wie im realen Leben“] – Kaliber bestimmt die Stärke: Scharfschütze > Gewehr/LMG > MP > Pistole
+  pistole: [[1, 2], [3, 5], [6, 8], [10, 13]],
+  mp: [[1, 2], [3, 4], [5, 7], [8, 11]],
+  gewehr: [[1, 1], [2, 3], [3, 4], [4, 7]],
+  schrot: [[1, 1], [1, 1], [2, 2], [3, 4]],
+  lmg: [[1, 1], [2, 2], [3, 4], [5, 6]],
+  scharf: [[1, 1], [1, 1], [1, 2], [1, 2]],
   spezial: [[1, 1], [1, 1], [1, 1], [1, 1]],
   wunder: [[1, 1], [1, 1], [1, 1], [1, 1]],
 };
 
 /** Reichweite: voller Schaden bis `full` m, linear fallend bis `min`-Anteil bei `end` m. Ohne Eintrag kein Abfall. */
 export const FALLOFF: Partial<Record<WeaponClass, { full: number; end: number; min: number }>> = {
-  pistole: { full: 15, end: 35, min: 0.6 },
-  mp: { full: 18, end: 40, min: 0.6 }, // [T 09.12.: MPs zu schwach; CoD-MP5K 100→50]
-  gewehr: { full: 30, end: 60, min: 0.7 },
-  lmg: { full: 30, end: 60, min: 0.75 },
-  schrot: { full: 6, end: 18, min: 0.25 },
+  // Reichweite nach Waffenart [T 10.12.]: Pistole kurz, Gewehr weit, Schrot ab 18 m fast nichts, Scharfschütze ohne Abfall
+  pistole: { full: 12, end: 30, min: 0.5 },
+  mp: { full: 18, end: 40, min: 0.6 }, // CoD-MP5K 100→50
+  gewehr: { full: 40, end: 80, min: 0.75 },
+  lmg: { full: 40, end: 80, min: 0.8 },
+  schrot: { full: 6, end: 18, min: 0.1 },
 };
 
 export function falloffFactor(cls: WeaponClass, dist: number): number {

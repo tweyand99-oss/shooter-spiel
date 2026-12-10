@@ -17,6 +17,15 @@ test.each(CURVE_WEAPONS)('Zielkurve: %s', (id) => {
   });
 });
 
+test('realistische Reihenfolge: Scharfschütze > Gewehr > MP > Pistole (Kopfschaden je Schuss)', () => {
+  const head = (id: keyof typeof WEAPONS) => computeDamage(WEAPONS[id].damage, 'kopf', 1, WEAPONS[id].headMul);
+  expect(head('langer_atem')).toBeGreaterThan(head('hammerschlag'));
+  expect(head('hammerschlag')).toBeGreaterThan(head('sturmgewehr'));
+  expect(head('sturmgewehr')).toBeGreaterThan(head('smg'));
+  expect(head('smg')).toBeGreaterThan(head('pistole'));
+  expect(headshotsToKill('langer_atem', zombieHealth(15))).toBe(1);
+});
+
 test('F1: in Runde 1 reichen mit jeder Kurvenwaffe höchstens 2 Kopfschüsse', () => {
   for (const id of CURVE_WEAPONS) expect(headshotsToKill(id, zombieHealth(1)), id).toBeLessThanOrEqual(2);
 });
@@ -33,9 +42,9 @@ test('Trefferzonen nach Design', () => {
 
 test('Reichweite: voll bis R1, linear bis Mindestanteil, Scharfschütze ohne Abfall', () => {
   expect(falloffFactor('pistole', 10)).toBe(1);
-  expect(falloffFactor('pistole', 25)).toBeCloseTo(0.8);
-  expect(falloffFactor('pistole', 80)).toBe(0.6);
-  expect(falloffFactor('schrot', 18)).toBe(0.25);
+  expect(falloffFactor('pistole', 21)).toBeCloseTo(0.75);
+  expect(falloffFactor('pistole', 80)).toBe(0.5);
+  expect(falloffFactor('schrot', 18)).toBe(0.1);
   expect(falloffFactor('scharf', 200)).toBe(1);
   expect(falloffFactor('wunder', 200)).toBe(1);
 });

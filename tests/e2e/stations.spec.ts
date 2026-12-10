@@ -56,7 +56,7 @@ test('Schlackepresse: sofort fertig → Glüh-Wespe mit größerem Magazin in de
   expect(await prompt(page)).toContain('Wespe aufrüsten (Stufe 1) – 3000');
   await holdE(page);
   const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { id: w.id, up: w.upgrade, ammo: w.ammo, dmg: w.stats.damage, name: game.hud().weapon, inPress: w.inPress, phase: game.local.press.phase }; });
-  expect(r).toEqual({ id: 'smg', up: 1, ammo: 45, dmg: 200, name: 'Glüh-Wespe', inPress: false, phase: 'leer' });
+  expect(r).toEqual({ id: 'smg', up: 1, ammo: 45, dmg: 90, name: 'Glüh-Wespe', inPress: false, phase: 'leer' });
 });
 
 test('Schlackepresse: aufgerüstete Waffe bleibt (kein Abholen, nichts verfällt)', async ({ page }) => {
@@ -77,7 +77,7 @@ test('Werkstatt: Seltenheit Grün, dann mit Q Munitionsart Brand kaufen', async 
   expect(await prompt(page)).toContain('Munitionsart Brand – 5000');
   await holdE(page);
   const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { rar: w.rarity, typ: w.ammoType, dmg: w.stats.damage, held: w.id, color: game.hud().weaponColor }; });
-  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 150, held: 'smg', color: '#5fd35f' });
+  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 68, held: 'smg', color: '#5fd35f' });
 });
 
 test('Spezialwaffen-Station: Flammenwerfer 3.000, Q → Nagelpistole 3.500', async ({ page }) => {

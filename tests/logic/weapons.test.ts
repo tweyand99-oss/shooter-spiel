@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { WEAPONS, WEAPON_IDS, WEAPON_NAMES, WeaponState, computeDamage, spreadDirections, isWonder } from '../../src/logic/weapons';
 
 test('Werte laut Plan', () => {
-  expect(WEAPONS.pistole).toMatchObject({ damage: 80, pellets: 1, rpm: 400, mag: 8, reloadSec: 1.6, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false, infinite: true });
+  expect(WEAPONS.pistole).toMatchObject({ damage: 40, headMul: 4, pellets: 1, rpm: 400, mag: 8, reloadSec: 1.6, spreadDeg: 1, tier: 1, mode: 'treffer', automatic: false, infinite: true });
   expect(WEAPONS.schrotflinte.pellets).toBe(8);
   expect(WEAPONS.smg.tier).toBe(2);
 });
@@ -131,15 +131,15 @@ test('Feuerarten laut Plan', () => {
 
 test('Aufrüsten und Seltenheit wirken multiplikativ auf die wirksamen Werte', () => {
   const w = new WeaponState('smg');
-  expect(w.stats.damage).toBe(100);
+  expect(w.stats.damage).toBe(45);
   w.upgrade = 1;
-  expect(w.stats).toMatchObject({ damage: 200, mag: 45, reserve: 240 });
+  expect(w.stats).toMatchObject({ damage: 90, mag: 45, reserve: 240 });
   w.upgrade = 3;
   w.rarity = 4;
-  expect(w.stats.damage).toBe(100 * 8 * 4); // ×32 wie BO6 (Pack-a-Punch III × Legendär)
+  expect(w.stats.damage).toBe(45 * 8 * 4); // ×32 wie BO6 (Pack-a-Punch III × Legendär)
   expect(w.stats.reloadSec).toBeCloseTo(2.8 * 0.85);
   expect(w.stats.rpm).toBeCloseTo(732 * 1.15);
-  expect(w.base.damage).toBe(100);
+  expect(w.base.damage).toBe(45);
 });
 
 test('Waffe in der Schlackepresse schießt nicht', () => {
