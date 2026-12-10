@@ -9,9 +9,9 @@ import { RecoilState } from '../logic/recoil';
 
 /** Bewegungswerte [C] laut Bauplan, beim Spieltest justierbar. */
 export const MOVE = {
-  walk: 4.5,
-  sprint: 7,
-  crouch: 2.2,
+  walk: 5.0, // BO6 MP (C9) [T 10.12.: CoD-Vorlage BO6]
+  sprint: 6.6,
+  crouch: 2.8, // BO6 MP geduckt (C9-Ausstattung, Annäherung)
   jumpHeight: 1.1,
   slideSec: 0.8,
   slideStartSpeed: 9,
@@ -55,6 +55,11 @@ export class Player {
   staminaFactor = 1;
   /** Rückstoß, der sich von selbst zurückstellt. */
   readonly recoil = new RecoilState();
+  /** Tempo der gehaltenen Waffe (BO6-Klasse), gesetzt vom Spiel. */
+  walkMul = 1;
+  sprintMul = 1;
+  /** Sekunden seit dem letzten Sprint-Bild (für Sprint-zu-Schuss). */
+  sinceSprint = 99;
   crouched = false;
   sliding = false;
   grounded = false;
@@ -127,6 +132,7 @@ export class Player {
 
     const sprinting = !this.downed && input.isDown('sprinten') && my > 0.5 && !this.crouched && this.grounded && this.stamina.canSprint;
     this.stamina.tick(dt, sprinting && !this.sliding, this.staminaFactor);
+    this.sinceSprint = sprinting ? 0 : this.sinceSprint + dt;
 
     // Ducken / Rutschen (Ducken schaltet um, aus dem Sprint heraus wird gerutscht)
     if (input.pressed('ducken') && !this.downed) {
@@ -163,7 +169,7 @@ export class Player {
       this.vel.z = this.slideDir.z * speed;
       if (this.slideLeft <= 0) this.sliding = false; // bleibt danach geduckt
     } else {
-      let speed: number = this.downed ? MOVE.walk * DOWN.crawlFactor : (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1) * this.speedMul;
+      let speed: number = this.downed ? MOVE.walk * DOWN.crawlFactor : (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint * this.sprintMul : MOVE.walk * this.walkMul) * (this.vest?.speed ?? 1) * this.speedMul;
       // In der Luft (und im Absprung-Bild) bleibt der Schwung erhalten, aber nie über Sprinttempo.
       const air = !this.grounded || jumpedNow;
       if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint * this.speedMul));

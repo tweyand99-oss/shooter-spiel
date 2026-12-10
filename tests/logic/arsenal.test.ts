@@ -7,7 +7,7 @@ import { WEAPONS } from '../../src/logic/weapons';
 test('Schlackepresse: 3.000 / 8.000 / 15.000, danach nichts', () => {
   expect([0, 1, 2, 3].map(pressCost)).toEqual([3000, 8000, 15000, null]);
   expect(upgradeMods(0)).toEqual({ damage: 1, mag: 1, reserve: 1, reload: 1, rpm: 1 });
-  expect(upgradeMods(2)).toEqual({ damage: 3, mag: 1.5, reserve: 2, reload: 0.85, rpm: 1 });
+  expect(upgradeMods(2)).toEqual({ damage: 4, mag: 1.5, reserve: 2, reload: 0.85, rpm: 1 });
   expect(upgradedName('Wespe', 0)).toBe('Wespe');
   expect(upgradedName('Wespe', 3)).toBe('Magma-Wespe');
 });

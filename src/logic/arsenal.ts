@@ -28,7 +28,7 @@ export interface StatMods {
 /** Wirkung je Stufe gegenüber der Grundwaffe [C]. */
 export function upgradeMods(level: number): StatMods {
   return {
-    damage: [1, 2, 3, 4][Math.max(0, Math.min(PRESS_MAX, level))],
+    damage: [1, 2, 4, 8][Math.max(0, Math.min(PRESS_MAX, level))], // BO6: Pack-a-Punch verdoppelt je Stufe
     mag: level >= 1 ? 1.5 : 1,
     reserve: level >= 1 ? 2 : 1,
     reload: level >= 2 ? 0.85 : 1,
@@ -47,7 +47,7 @@ export function upgradedName(base: string, level: number): string {
 export const RARITY_NAMES = ['Grau', 'Grün', 'Blau', 'Lila', 'Orange'] as const;
 export const RARITY_COLORS = ['#c8c8c8', '#5fd35f', '#4aa8ff', '#c070ff', '#ff9a2e'] as const;
 /** Schaden zusätzlich zur Aufrüstung [C; T 10.12.: multiplikativ, bis ×10]. */
-export const RARITY_DAMAGE = [1, 1.25, 1.5, 2, 2.5] as const;
+export const RARITY_DAMAGE = [1, 1.5, 2, 3, 4] as const; // BO6 Zombies: Common … Legendary
 /** Preis, um diese Stufe zu erreichen (nur nacheinander). */
 export const RARITY_COSTS = [0, 1000, 2500, 5000, 10000] as const;
 export const RARITY_MAX = 4;

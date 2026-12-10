@@ -28,10 +28,10 @@ test('Nachladen füllt erst nach reloadSec aus der Reserve', () => {
   for (let i = 0; i < 5; i++) w.tryFire(i);
   expect(w.ammo).toBe(25);
   w.startReload(10);
-  w.update(10 + 1.9);
+  w.update(10 + 2.7);
   expect(w.ammo).toBe(25);
-  expect(w.tryFire(11.95)).toBe(false); // während des Nachladens kein Schuss
-  w.update(10 + 2.0);
+  expect(w.tryFire(12.75)).toBe(false); // während des Nachladens kein Schuss
+  w.update(10 + 2.8);
   expect(w.ammo).toBe(30);
   expect(w.reserve).toBe(120 - 5);
 });
@@ -136,9 +136,9 @@ test('Aufrüsten und Seltenheit wirken multiplikativ auf die wirksamen Werte', (
   expect(w.stats).toMatchObject({ damage: 200, mag: 45, reserve: 240 });
   w.upgrade = 3;
   w.rarity = 4;
-  expect(w.stats.damage).toBe(100 * 4 * 2.5); // ×10
-  expect(w.stats.reloadSec).toBeCloseTo(2.0 * 0.85);
-  expect(w.stats.rpm).toBeCloseTo(750 * 1.15);
+  expect(w.stats.damage).toBe(100 * 8 * 4); // ×32 wie BO6 (Pack-a-Punch III × Legendär)
+  expect(w.stats.reloadSec).toBeCloseTo(2.8 * 0.85);
+  expect(w.stats.rpm).toBeCloseTo(732 * 1.15);
   expect(w.base.damage).toBe(100);
 });
 
