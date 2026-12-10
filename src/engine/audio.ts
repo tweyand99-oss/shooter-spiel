@@ -1,5 +1,7 @@
 import type { GameEvent } from './game';
 import { WEAPONS, type WeaponId } from '../logic/weapons';
+import type { ZombieKind } from '../logic/zombie-types';
+import { ZombieVoices } from './zombie-voices';
 
 /**
  * Ton: Musik und Effekte über getrennte Lautstärke-Regler (GainNodes).
@@ -18,6 +20,9 @@ export class GameAudio {
   private heartTimer = 0;
   private groanTimer = 2;
   private sfxVol = 0.8;
+  /** Zombie-Stimmen aus Dateien (Paket 1.6); bis sie geladen sind, gilt das alte erzeugte Stöhnen. */
+  private voices: ZombieVoices | null = null;
+  private ear = { x: 0, y: 0, z: 0 };
   private musicVol = 0.5;
 
   /** Muss nach einer Nutzer-Aktion (Klick/Taste) aufgerufen werden. */
@@ -42,8 +47,20 @@ export class GameAudio {
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.voices = new ZombieVoices(c, this.sfx, import.meta.env.BASE_URL);
+    this.voices.load();
     void this.startMusic();
   }
+
+  /** Jedes Bild: Ohr setzen und Zombies stöhnen lassen (räumlich). */
+  zombieTick(dt: number, zombies: { id: number; kind: ZombieKind; position: { x: number; y: number; z: number }; dead: boolean }[], ear: { x: number; y: number; z: number }, yaw: number) {
+    if (!this.voices) return;
+    this.ear = { x: ear.x, y: ear.y, z: ear.z };
+    this.voices.setListener(ear, yaw);
+    this.voices.tick(dt, zombies, ear);
+  }
+
+  private get voicesReady(): boolean { return !!this.voices?.ready; }
 
   setVolumes(sfx: number, music: number) {
     this.sfxVol = sfx;
@@ -198,7 +215,7 @@ export class GameAudio {
       }
     }
     this.groanTimer -= dt;
-    if (this.groanTimer <= 0) {
+    if (this.groanTimer <= 0 && !this.voicesReady) {
       this.groanTimer = 0.8 + Math.random() * 2.2;
       const z = zombieSounds();
       if (z) this.groan(z.distance, z.pan);
@@ -269,12 +286,13 @@ export class GameAudio {
     switch (e.kind) {
       case 'schuss': this.shot(e.weapon, e.player === localIndex); break;
       case 'treffer': if (e.player === localIndex) this.hit(e.kopf, e.kill); break;
-      case 'spielerTreffer': if (e.player === localIndex) { this.hurt(); if (e.by === 'hund') this.bark(); } break;
+      case 'spielerTreffer': if (e.player === localIndex) { this.hurt(); if (e.by === 'hund' && !this.voicesReady) this.bark(); } break;
+      case 'zlaut': this.voices?.play(e.id, e.zk, e.cat, { x: e.x, y: e.y, z: e.z }, this.ear); break;
       case 'brett': this.board(); break;
       case 'kauf': if (e.player === localIndex) this.buy(); break;
       case 'kiste': this.box(e.state); break;
       case 'runde': this.roundStart(e.round, e.type); break;
-      case 'schrei': this.scream(); break;
+      case 'schrei': if (!this.voices?.play(-1, 'kreischer', 'angriff', { x: e.x, y: 0, z: e.z }, this.ear)) this.scream(); break;
       case 'gefahr': if (e.hazard === 'saeure') this.acid(); break;
       case 'boss': this.roar(); break;
       case 'stampfer': this.stomp(); break;

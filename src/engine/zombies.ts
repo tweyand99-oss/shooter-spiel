@@ -142,6 +142,8 @@ export class ZombieSystem {
   private attackCbs: ((z: Zombie, player: Player, kind: AttackKind, dmg: number) => void)[] = [];
   private tearCbs: ((spot: BarricadeSpot) => void)[] = [];
   private screamCbs: ((z: Zombie) => void)[] = [];
+  /** Laute (Paket 1.6): Schmerz, Tod, Angriff. */
+  private voiceCbs: ((z: Zombie, cat: 'schmerz' | 'tod' | 'angriff') => void)[] = [];
   private armorCbs: ((z: Zombie, part: 'helm' | 'weste') => void)[] = [];
   private stompCbs: ((z: Zombie, hit: Player[]) => void)[] = [];
   private living: Player[] = [];
@@ -166,6 +168,7 @@ export class ZombieSystem {
   onBoardTorn(cb: (spot: BarricadeSpot) => void) { this.tearCbs.push(cb); }
   /** Kreischer hat geschrien. */
   onScream(cb: (z: Zombie) => void) { this.screamCbs.push(cb); }
+  onVoice(cb: (z: Zombie, cat: 'schmerz' | 'tod' | 'angriff') => void) { this.voiceCbs.push(cb); }
   private hazardCbs: ((h: Hazard) => void)[] = [];
   /** Neue Gefahrenfläche (für den Koop-Gast). */
   onHazard(cb: (h: Hazard) => void) { this.hazardCbs.push(cb); }
@@ -351,8 +354,10 @@ export class ZombieSystem {
     z.hp -= dmg;
     if (z.hp <= 0) {
       this.kill(z, byPlayer, zone);
+      this.voiceCbs.forEach((cb) => cb(z, 'tod'));
       return 'tot';
     }
+    if (dmg >= 1) this.voiceCbs.forEach((cb) => cb(z, 'schmerz')); // Brand-Ticks unter 1 LP zählen nicht
     if (part === 'bein_l' || part === 'bein_r') {
       z.legDamage[part] += dmg;
       if (!z.crawling && z.legDamage[part] >= z.maxHp * 0.4) this.makeCrawl(z, part);
@@ -595,6 +600,7 @@ export class ZombieSystem {
       z.attackCooldown = DOG.cooldownSec;
       player.takeDamage(DOG.bite);
       this.attackCbs.forEach((cb) => cb(z, player, 'biss', DOG.bite));
+      this.voiceCbs.forEach((cb) => cb(z, 'angriff'));
       return;
     }
     if (z.kind === 'boss') {
@@ -604,6 +610,7 @@ export class ZombieSystem {
       player.push(player.position.x - z.position.x, player.position.z - z.position.z, ATTACK.trittPushSpeed);
       z.visual.limbs.arm_r.rotation.x = -2.2;
       this.attackCbs.forEach((cb) => cb(z, player, 'schlag', BOSS.punch));
+      this.voiceCbs.forEach((cb) => cb(z, 'angriff'));
       return;
     }
     z.attackCooldown = ATTACK.cooldownSec;
@@ -619,6 +626,7 @@ export class ZombieSystem {
     if (kind === 'tritt') player.push(player.position.x - z.position.x, player.position.z - z.position.z, ATTACK.trittPushSpeed);
     z.visual.limbs.arm_r.rotation.x = -2.2; // Ausholbewegung
     this.attackCbs.forEach((cb) => cb(z, player, kind, dmg));
+    this.voiceCbs.forEach((cb) => cb(z, 'angriff'));
   }
 
   private face(z: Zombie, p: Vec3) {

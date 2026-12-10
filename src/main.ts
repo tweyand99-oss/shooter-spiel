@@ -419,6 +419,7 @@ function frame(now: number) {
     const hs = game.hud();
     hud.update(hs, dt, game.localIndex);
     const lp = game.local.player;
+    audio.zombieTick(dt, game.zombies.list.map((z) => ({ id: z.id, kind: z.kind, position: z.position, dead: z.state === 'tot' })), lp.position, lp.yaw);
     audio.tick(dt, hs.health, hs.dead, () => {
       let best: { distance: number; pan: number } | null = null;
       for (const z of game!.zombies.list) {
