@@ -67,3 +67,16 @@ test('Zielen und Schießen in Schulteransicht → Oberkörper Aim/Shoot', async 
   await page.mouse.up({ button: 'right' });
   expect(up).toBe('Pistol_Shoot');
 });
+
+test('Mira (Meshy, neu geriggt) lädt mit Animationen und Federknochen', async ({ page }) => {
+  test.setTimeout(90_000);
+  await startWith(page, 'mira');
+  const r = await page.evaluate(() => {
+    const av = (window as Any).__game.game.localAvatar;
+    const names: string[] = [];
+    av.traverse((o: Any) => { if (o.isBone) names.push(o.name); });
+    return { anim: !!av.userData.anim, federn: names.filter((n) => /brust|po/.test(n)).length };
+  });
+  expect(r.anim).toBe(true);
+  expect(r.federn).toBeGreaterThanOrEqual(4);
+});

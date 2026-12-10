@@ -24,3 +24,7 @@ Poly Haven (https://polyhaven.com), **CC0** (gemeinfrei, keine Namensnennung nö
 concrete_floor_worn_001, concrete_floor_painted, brushed_concrete, concrete_wall_008, beige_wall_001,
 factory_wall, corrugated_iron_02, rusty_metal_02, container_side, painted_metal_shutter, metal_grate_rusty,
 rust_coarse_01, brown_planks_05.
+
+## Figur „Mira“ (`figuren/meshy-rig.glb`, 10.12.2026)
+
+Eigenes Modell von Timo Weyand, erstellt mit Meshy AI (Datei `fertiges_modell_game_ready.glb`). Mitgeliefertes Meshy-Skelett entfernt und mit `riggen.py` neu geriggt; Animationen: Quaternius Universal Animation Library (CC0).
