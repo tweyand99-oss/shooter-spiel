@@ -1,4 +1,5 @@
-import { roundType, dogCount, isBossRound, SPECIAL_ROUNDS, type RoundType } from './special-rounds';
+import { roundType, dogCount, isBossRound, playerFactor, SPECIAL_ROUNDS, type RoundType } from './special-rounds';
+export { MAX_PLAYERS, playerFactor } from './special-rounds';
 
 export type ZombieSpeed = 'gehen' | 'laufen' | 'rennen';
 export type RoundPhase = 'pause' | 'spawn' | 'laeuft';
@@ -7,8 +8,8 @@ export const ROUND_PAUSE_SEC = 10;
 /** Kurze Pause vor Runde 1, damit man sich orientieren kann. */
 export const FIRST_ROUND_DELAY_SEC = 5;
 
-export function zombieCount(round: number, players: 1 | 2): number {
-  return Math.round((6 + 2.5 * (round - 1)) * (players === 2 ? 1.5 : 1));
+export function zombieCount(round: number, players: number): number {
+  return Math.round((6 + 2.5 * (round - 1)) * playerFactor(players));
 }
 
 export function zombieHealth(round: number): number {
@@ -38,7 +39,7 @@ export function zombieSpeed(round: number, rng: () => number = Math.random): Zom
 }
 
 /** Gleichzeitig lebende Zombies (Leistungsgrenze). */
-export function maxAlive(_players: 1 | 2): number {
+export function maxAlive(_players: number): number {
   return 24;
 }
 
@@ -56,7 +57,7 @@ export class RoundManager {
   round = 1;
   remaining: number;
   alive = 0;
-  private players: 1 | 2;
+  private players: number;
   private pauseLeft = FIRST_ROUND_DELAY_SEC;
   private spawnTimer = 0;
   private betweenRounds = false;
@@ -68,7 +69,7 @@ export class RoundManager {
   private hurryLeft = 0;
   private bossCbs: (() => void)[] = [];
 
-  constructor(players: 1 | 2, private readonly rng: () => number = Math.random) {
+  constructor(players: number, private readonly rng: () => number = Math.random) {
     this.players = players;
     this.type = roundType(1, rng);
     this.total = this.countFor(1);
@@ -99,7 +100,7 @@ export class RoundManager {
   /** Ein zusätzlicher Gegner zählt zur Runde (Boss). */
   addExtra() { this.remaining++; this.alive++; this.total++; }
 
-  get playerCount(): 1 | 2 { return this.players; }
+  get playerCount(): number { return this.players; }
   get pauseSecondsLeft(): number { return Math.max(0, this.pauseLeft); }
 
   onRoundStart(cb: (round: number) => void) { this.roundStartCbs.push(cb); }
@@ -150,7 +151,7 @@ export class RoundManager {
   }
 
   /** Spielerzahl ändert sich mitten in der Runde (z. B. Gast verlässt das Spiel). */
-  setPlayers(n: 1 | 2): void {
+  setPlayers(n: number): void {
     if (n === this.players) return;
     const before = this.countFor(this.round);
     this.players = n;

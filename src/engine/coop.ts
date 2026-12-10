@@ -1,19 +1,42 @@
 import { packActions, TickFilter } from '../logic/net-protocol';
 import type { PlayerInput } from '../logic/input-map';
 import type { Game, GameEvent } from './game';
-import type { NetSession, RemoteInput } from './net';
+import { RemoteInput, type NetSession } from './net';
 
 export const SNAP_HZ = 20;
 export const INPUT_HZ = 30;
 
-/** Host: Eingaben des Gastes übernehmen, 20× pro Sekunde Schnappschüsse senden, Ereignisse weiterreichen. */
-export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onGuestLeft: () => void, myFigure: () => string = () => 'standard') {
-  net.onMessage((m) => {
-    if (m.t === 'input') remote.apply(m);
-    else if (m.t === 'event' && m.kind === 'figur') void game.setAvatarFigure(1, String((m.data as { id?: unknown })?.id ?? 'standard'));
+/**
+ * Host: Eingaben der Gäste (bis zu 3) übernehmen, 20× pro Sekunde Schnappschüsse an alle senden,
+ * Ereignisse weiterreichen. Gäste können jederzeit beitreten (Platz 1–3) und gehen.
+ */
+export function attachHost(game: Game, net: NetSession, onGuestJoined: (index: number) => void, onGuestLeft: (index: number) => void, myFigure: () => string = () => 'standard') {
+  const remotes = new Map<number, RemoteInput>();
+  const figures = new Map<number, string>();
+  const join = (index: number) => {
+    const remote = new RemoteInput();
+    remotes.set(index, remote);
+    game.addRemotePlayer(index, remote);
+    onGuestJoined(index);
+  };
+  net.peerIndices.forEach(join); // schon verbunden, bevor das Spiel stand
+  net.onPeerJoined(join);
+  net.onMessage((m, from) => {
+    if (m.t === 'input') remotes.get(from)?.apply(m);
+    else if (m.t === 'event' && m.kind === 'figur') {
+      const id = String((m.data as { id?: unknown })?.id ?? 'standard');
+      figures.set(from, id);
+      void game.setAvatarFigure(from, id);
+    }
   });
-  // eigene Figur regelmäßig mitteilen (kommt auch bei spätem Beitritt an)
-  setInterval(() => { if (net.connected) net.send({ t: 'event', kind: 'figur', data: { player: 0, id: myFigure() } }); }, 2000);
+  /** Wird pro Host-Frame aufgerufen (Tasten der Gäste auswerten). */
+  const updateRemotes = () => { for (const r of remotes.values()) r.update(); };
+  // Figuren aller Spieler regelmäßig an alle (kommt auch bei spätem Beitritt an)
+  setInterval(() => {
+    if (!net.connected) return;
+    net.send({ t: 'event', kind: 'figur', data: { player: 0, id: myFigure() } });
+    for (const [i, id] of figures) if (remotes.has(i)) net.send({ t: 'event', kind: 'figur', data: { player: i, id } });
+  }, 2000);
   let tick = 0;
   setInterval(() => { if (net.connected) net.send(game.makeSnapshot(tick++)); }, 1000 / SNAP_HZ);
 
@@ -27,7 +50,7 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
       case 'treffer': if (e.player !== game.localIndex) fwd('treffer', { player: e.player, kopf: e.kopf, kill: e.kill }); break;
       case 'spielerTreffer': if (e.player !== game.localIndex) fwd('spielerTreffer', { player: e.player, dmg: e.dmg, by: e.by ?? null }); break;
       case 'stoss': fwd('stoss', { player: e.player, dx: e.dx, dz: e.dz }); break;
-      case 'schuss': if (e.player === game.localIndex) fwd('schuss', { player: e.player, weapon: e.weapon }); break;
+      case 'schuss': fwd('schuss', { player: e.player, weapon: e.weapon }); break; // Gäste verwerfen ihre eigenen
       case 'runde': fwd('runde', { round: e.round, type: e.type }); break;
       case 'spielEnde': fwd('spielEnde', { round: e.round }); break;
       case 'drop': fwd('drop', { action: e.action, id: e.id, drop: e.drop ?? null, by: e.by ?? -1, name: e.name ?? null }); break;
@@ -40,22 +63,29 @@ export function attachHost(game: Game, net: NetSession, remote: RemoteInput, onG
     }
   });
 
-  net.onPeerLeft(() => {
-    remote.releaseAll();
-    game.removeSlot(1);
-    onGuestLeft();
+  net.onPeerLeft((index) => {
+    remotes.get(index)?.releaseAll();
+    remotes.delete(index);
+    figures.delete(index);
+    game.removeSlot(index);
+    onGuestLeft(index);
   });
+  return { updateRemotes, get guestCount() { return remotes.size; } };
 }
 
 /** Gast: Schnappschüsse/Ereignisse anwenden und 30× pro Sekunde die eigenen Eingaben senden. */
 export function attachGuest(game: Game, net: NetSession, input: PlayerInput, onHostLeft: () => void, myFigure: () => string = () => 'standard') {
-  setInterval(() => { if (net.connected) net.send({ t: 'event', kind: 'figur', data: { player: 1, id: myFigure() } }); }, 2000);
+  setInterval(() => { if (net.connected) net.send({ t: 'event', kind: 'figur', data: { player: net.index, id: myFigure() } }); }, 2000);
   let seq = 0;
   let pendingPressed = 0;
   const ticks = new TickFilter();
   net.onMessage((m) => {
     if (m.t === 'snap') { if (ticks.accept(m.tick)) game.applySnapshot(m, performance.now() / 1000); }
-    else if (m.t === 'event') game.applyNetEvent(m.kind, (m.data ?? {}) as Record<string, unknown>);
+    else if (m.t === 'event') {
+      const data = (m.data ?? {}) as Record<string, unknown>;
+      if (m.kind === 'schuss' && Number(data.player) === game.localIndex) return; // eigener Schuss läuft schon lokal
+      game.applyNetEvent(m.kind, data);
+    }
   });
   setInterval(() => {
     if (!net.connected) return;

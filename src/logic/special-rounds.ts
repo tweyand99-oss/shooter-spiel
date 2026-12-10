@@ -1,3 +1,11 @@
+/** Höchstzahl Spieler im Koop [T 10.12.: 4 wie bei CoD]. */
+export const MAX_PLAYERS = 4;
+
+/** Mehr Zombies je Spieler wie bei CoD: ×1 / 1,5 / 2 / 2,5 für 1–4 Spieler [T 10.12.]. */
+export function playerFactor(players: number): number {
+  return 1 + 0.5 * (Math.max(1, Math.min(MAX_PLAYERS, players)) - 1);
+}
+
 export type RoundType = 'normal' | 'hunde' | 'nebel' | 'blutmond' | 'munitionsmangel';
 export const ROUND_TYPES: RoundType[] = ['normal', 'hunde', 'nebel', 'blutmond', 'munitionsmangel'];
 
@@ -34,9 +42,9 @@ export function roundType(round: number, rng: () => number): RoundType {
   return 'normal';
 }
 
-export function dogCount(round: number, players: 1 | 2): number {
+export function dogCount(round: number, players: number): number {
   const idx = Math.floor((round - SPECIAL_ROUNDS.firstDogRound) / SPECIAL_ROUNDS.dogEvery);
-  return Math.round((6 + 2 * Math.max(0, idx)) * (players === 2 ? 1.5 : 1));
+  return Math.round((6 + 2 * Math.max(0, idx)) * playerFactor(players));
 }
 
 /** Große Meldung zu Beginn einer Sonderrunde. */

@@ -71,3 +71,7 @@ test('Prüfschwerpunkt 2: Wechsel auf 1 Spieler senkt remaining anteilig, nie un
   rm2.setPlayers(1); // 7 * 6/9 = 4.67 → 5, aber alive = 7
   expect(rm2.remaining).toBe(7);
 });
+
+test('Koop bis 4: Zombies je Spieler wie CoD (Runde 1: 6 / 9 / 12 / 15)', () => {
+  expect([1, 2, 3, 4].map((n) => zombieCount(1, n))).toEqual([6, 9, 12, 15]);
+});

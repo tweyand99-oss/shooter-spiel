@@ -3,7 +3,7 @@ import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
 import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, betterZone, falloffFactor, type WeaponId, type HitZone, type WeaponClass } from '../logic/weapons';
 import { Wallet } from '../logic/economy';
-import { RoundManager, zombieHealth, zombieSpeed } from '../logic/rounds';
+import { RoundManager, zombieHealth, zombieSpeed, MAX_PLAYERS } from '../logic/rounds';
 import { Barricade, BoardRewardLimiter, BOARD_COUNT } from '../logic/barricade';
 import { MysteryBox, BOX_WEAPONS, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mystery-box';
 import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, stationAction, workshopOffers, type WallItem } from '../logic/shop';
@@ -29,7 +29,7 @@ import { DropsView } from './drops-view';
 import { SPECIAL_ROUNDS } from '../logic/special-rounds';
 import { ROUND_TYPES, type RoundType } from '../logic/special-rounds';
 import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
-import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg } from '../logic/net-protocol';
+import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg, type SnapPlayer } from '../logic/net-protocol';
 import { STAMINA } from '../logic/stamina';
 import { recoilKick } from '../logic/recoil';
 import { HANDLING, stepAim, sprintReady } from '../logic/handling';
@@ -191,6 +191,30 @@ export function keyLabel(a: Action, device: 'maus' | 'controller', bindings = DE
  * Türen und Waffenkiste. Im Koop rechnet nur der Host diese Klasse voll.
  */
 
+
+/** Namensschild über dem Kopf eines Mitspielers (durch Wände sichtbar, feste Größe auf dem Bildschirm). */
+function nameTag(text: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(text, 128, 32);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, 128, 32);
+  }
+  const mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, sizeAttenuation: false });
+  const sp = new THREE.Sprite(mat);
+  sp.name = 'namensschild';
+  sp.scale.set(0.12, 0.03, 1);
+  sp.position.y = 2.15;
+  sp.renderOrder = 10;
+  return sp;
+}
 /** Liegt p auf der Außenseite des Fensters (näher am Außen- als am Innenpunkt)? */
 function isOutside(b: BarricadeSpot, p: Vec3): boolean {
   return Math.hypot(b.outside.x - p.x, b.outside.z - p.z) < Math.hypot(b.inside.x - p.x, b.inside.z - p.z);
@@ -202,7 +226,7 @@ export class Game {
   readonly barricadeSpots: BarricadeSpot[];
   readonly box: MysteryBox;
   /** Waffenkiste je Spieler (Index = Spieler): im Koop zieht jeder unabhängig (Design 2.8). */
-  readonly boxStates: BoxState[] = [0, 1].map(() => ({ phase: 'bereit' as const, timer: 0, owner: -1, weapon: null }));
+  readonly boxStates: BoxState[] = [0, 1, 2, 3].map(() => ({ phase: 'bereit' as const, timer: 0, owner: -1, weapon: null }));
   /** Ziehung des lokalen Spielers. */
   get boxState(): BoxState { return this.boxStates[this.localIndex]; }
   readonly openZones = new Set<string>(['strasse']);
@@ -236,7 +260,7 @@ export class Game {
   private readonly boxMesh: THREE.Group;
   private readonly boxWeaponMeshes: THREE.Group[] = [];
   private readonly boxShown: (WeaponId | null)[] = [null, null];
-  private readonly boxCycle = [0, 0];
+  private readonly boxCycle = [0, 0, 0, 0];
   private readonly view: WeaponView;
   private eventCbs: ((e: GameEvent) => void)[] = [];
   private readonly sceneRef: THREE.Scene;
@@ -258,7 +282,7 @@ export class Game {
     readonly level: Level,
     private readonly physics: PhysicsWorld,
     localInput: PlayerInput,
-    opts: { players: 1 | 2; localIndex?: number; maxDecals?: number; role?: 'solo' | 'host' | 'gast' } = { players: 1 },
+    opts: { players: number; localIndex?: number; maxDecals?: number; role?: 'solo' | 'host' | 'gast' } = { players: 1 },
   ) {
     this.role = opts.role ?? 'solo';
     this.localIndex = opts.localIndex ?? 0;
@@ -341,7 +365,7 @@ export class Game {
     const glow = new THREE.PointLight(0x7fd0ff, 2, 4, 2);
     glow.position.y = 1.2;
     this.boxMesh.add(crate, glow);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < MAX_PLAYERS; i++) {
       const wm = new THREE.Group();
       wm.position.y = 1.0;
       wm.visible = false;
@@ -379,13 +403,18 @@ export class Game {
   addSlot(index: number, input: PlayerInput): Slot {
     const start = this.level.data.playerStarts[index % this.level.data.playerStarts.length];
     const player = new Player(this.physics, start);
-    player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
+    player.yaw = [Math.PI / 2, -Math.PI / 2, 0, Math.PI][index] ?? 0;
     const slot: Slot = {
       index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, down: this.newDownState(), downPistol: null, perks: new Set(), soloRevivesBought: 0, connected: true,
       remote: this.role === 'host' && index !== this.localIndex,
     };
     this.slots[index] = slot;
-    if (index !== this.localIndex) this.avatars.set(index, makeAvatar(this.sceneRef));
+    if (index !== this.localIndex) {
+      this.avatars.get(index)?.removeFromParent();
+      const av = makeAvatar(this.sceneRef);
+      av.add(nameTag(`Spieler ${index + 1}`)); // Koop bis 4: Name über dem Kopf [T 10.12.]
+      this.avatars.set(index, av);
+    }
     return slot;
   }
 
@@ -402,7 +431,7 @@ export class Game {
 
   /** Figur in die Hülle setzen; geriggte Figuren bekommen einen Animator. */
   private mountFigure(av: THREE.Group, fig: THREE.Object3D | null) {
-    for (const c of [...av.children]) c.removeFromParent();
+    for (const c of [...av.children]) if (c.name !== 'namensschild') c.removeFromParent(); // Namensschild bleibt
     av.add(fig ?? standardFigure());
     const clips = fig?.userData.clips as THREE.AnimationClip[] | undefined;
     av.userData.anim = clips?.length ? new FigureAnimator(fig!, clips) : undefined;
@@ -460,12 +489,40 @@ export class Game {
     slot.connected = false;
     slot.player.health = 0;
     slot.player.teleport(0, -50, 0);
-    this.avatars.get(index)?.removeFromParent();
+    const gone = this.avatars.get(index);
+    gone?.traverse((o) => { if (o instanceof THREE.Sprite && o.name === 'namensschild') { o.material.map?.dispose(); o.material.dispose(); } });
+    gone?.removeFromParent();
     this.avatars.delete(index);
     // Wiederbeleben-Symbol des gegangenen Mitspielers entfernen (die Textur wird geteilt und bleibt)
     const icon = this.reviveIcons.get(index);
     if (icon) { icon.removeFromParent(); icon.material.dispose(); this.reviveIcons.delete(index); }
-    this.rounds.setPlayers(1);
+    this.rounds.setPlayers(Math.max(1, this.slots.filter((x) => x?.connected).length));
+  }
+
+  /**
+   * Host: Gast tritt bei (auch mitten im Spiel). Läuft schon eine Runde, schaut er bis zur
+   * nächsten Runde zu und startet dann wie nach dem Ausbluten [T 10.12.].
+   */
+  addRemotePlayer(index: number, input: PlayerInput): Slot {
+    const old = this.slots[index];
+    if (old && old.connected) { old.input = input; return old; }
+    const slot = this.addSlot(index, input);
+    const running = this.rounds.round > 1 || this.rounds.alive > 0 || this.rounds.pauseSecondsLeft <= 0;
+    if (running) this.makeSpectator(slot);
+    this.rounds.setPlayers(Math.max(1, this.slots.filter((x) => x?.connected).length));
+    return slot;
+  }
+
+  /** Gast: Mitspieler aus dem Schnappschuss anlegen bzw. entfernen. */
+  private syncGuestSlots(present: number[]) {
+    for (const i of present) {
+      if (i === this.localIndex) continue;
+      const sl = this.slots[i];
+      if (!sl || !sl.connected) this.addSlot(i, IDLE_INPUT);
+    }
+    for (const sl of this.slots.filter(Boolean)) {
+      if (sl.connected && sl.index !== this.localIndex && !present.includes(sl.index)) this.removeSlot(sl.index);
+    }
   }
 
   setRemoteInput(index: number, input: PlayerInput) {
@@ -602,8 +659,8 @@ export class Game {
       reserve: w.reserve,
       reloading: w.reloading,
       points: this.role === 'gast' && this.lastSnap
-        ? this.lastSnap.points.slice(0, this.slots.filter((x) => x.connected).length)
-        : this.slots.filter((x) => x.connected).map((x) => x.wallet.points),
+        ? this.lastSnap.points
+        : this.slots.reduce<number[]>((acc, x) => { if (x?.connected) acc[x.index] = x.wallet.points; return acc; }, []),
       round: this.role === 'gast' && this.lastSnap ? this.lastSnap.round : this.rounds.round,
       roundPause: this.role === 'gast' && this.lastSnap ? this.lastSnap.roundPause : this.rounds.pauseSecondsLeft > 0,
       prompt: s.player.dead ? null : this.promptWithRequest(s),
@@ -645,10 +702,10 @@ export class Game {
   private mates(): HudState['mates'] {
     const out: HudState['mates'] = [];
     if (this.role === 'gast' && this.lastSnap) {
-      this.lastSnap.players.forEach((p, i) => { if (i !== this.localIndex) out.push({ index: i, points: this.lastSnap!.points[i] ?? 0, health: Math.max(0, p.hp) / 100 }); });
+      this.lastSnap.players.forEach((p, k) => { const i = p.idx ?? k; if (i !== this.localIndex) out.push({ index: i, points: this.lastSnap!.points[i] ?? 0, health: Math.max(0, p.hp) / 100 }); });
       return out;
     }
-    for (const x of this.slots) {
+    for (const x of this.slots.filter(Boolean)) {
       if (!x?.connected || x.index === this.localIndex) continue;
       out.push({ index: x.index, points: x.wallet.points, health: Math.max(0, x.player.health) / 100 });
     }
@@ -672,7 +729,9 @@ export class Game {
 
   makeSnapshot(tick: number): Extract<NetMsg, { t: 'snap' }> {
     const conn = this.slots.filter((s) => s.connected);
-    const pts: [number, number] = [conn[0]?.wallet.points ?? 0, conn[1]?.wallet.points ?? 0];
+    const pts: number[] = [];
+    for (const sl of conn) pts[sl.index] = sl.wallet.points;
+    for (let i = 0; i < pts.length; i++) pts[i] ??= 0;
     return {
       t: 'snap', tick, round: this.rounds.round, roundPause: this.rounds.pauseSecondsLeft > 0, gameOver: this.gameOver,
       points: pts,
@@ -688,6 +747,7 @@ export class Game {
           ammoTypes: s.weapons.map((x) => (x.ammoType ? AMMO_TYPES.indexOf(x.ammoType) + 1 : 0)),
           vest: s.player.vest?.tier ?? 0,
           vestDur: s.player.vest?.durability ?? 0,
+          idx: s.index,
         };
       }),
       zombies: this.zombies.list.map((z) => ({
@@ -715,24 +775,25 @@ export class Game {
     this.drops.doubleLeft = m.doubleLeft;
     this.updateMultipliers();
     this.gameOver = m.gameOver;
-    // Host-Figur
-    const host = m.players[0];
-    const hs = this.slots[0];
+    const idxOf = (p: SnapPlayer, i: number) => p.idx ?? i;
+    this.syncGuestSlots(m.players.map(idxOf));
     // Paket 3: Zustand am Boden / ausgeblutet aller Spieler (für Hinweise und das Wiederbeleben-Symbol)
-    m.players.forEach((p, i) => {
+    m.players.forEach((p, k) => {
+      const i = idxOf(p, k);
       const sl = this.slots[i];
       if (!sl) return;
       sl.down.state = LIFE_STATES[p.life ?? 0] ?? 'lebt';
       sl.down.bleedLeft = p.bleed ?? 0;
       sl.down.revive = (p.revive ?? 0) / 100;
-      if (i !== this.localIndex) sl.player.downed = sl.down.state === 'amBoden';
+      if (i !== this.localIndex) {
+        sl.player.downed = sl.down.state === 'amBoden';
+        // Mitspieler-Figuren (Host und andere Gäste)
+        sl.player.health = p.hp;
+        sl.player.syncRemote(0, p.p[0], p.p[1], p.p[2], p.yaw, p.pitch, p.crouched);
+      }
     });
-    if (host && hs && hs.index !== this.localIndex) {
-      hs.player.health = host.hp;
-      hs.player.syncRemote(0, host.p[0], host.p[1], host.p[2], host.yaw, host.pitch, host.crouched);
-    }
     // eigene Werte (Leben, Waffen, Munition) – der Host entscheidet
-    const me = m.players[this.localIndex];
+    const me = m.players.find((p, k) => idxOf(p, k) === this.localIndex);
     const ls = this.local;
     if (me && ls) {
       const wasDead = ls.player.dead;
@@ -1567,7 +1628,7 @@ export class Game {
       if (kind) this.spawnDrop(kind, z.position);
     }
     if (z.kind === 'boss') {
-      for (const s of this.slots) if (s.connected) s.wallet.bonus(500);
+      for (const s of this.slots.filter(Boolean)) if (s.connected) s.wallet.bonus(500);
       this.spawnDrop('munition', z.position);
     }
     // Letzter Hund der Hunderunde: volle Munition
@@ -1589,7 +1650,7 @@ export class Game {
     this.zombies.round = round;
     // Ausgeblutete stehen zur neuen Runde am Start auf: Pistole, Weste (mit Abnutzung), Wunderwaffe [T];
     // normale Waffen, Schlachtermesser und Perks sind weg [T 10.12.]
-    for (const s of this.slots) {
+    for (const s of this.slots.filter(Boolean)) {
       if (s?.connected && s.down.state === 'tot') this.respawn(s);
     }
     this.emit({ kind: 'runde', round, type: this.rounds.type });
@@ -1599,7 +1660,7 @@ export class Game {
 
   /** Wiederbeleben-Symbole über liegenden Mitspielern: durch Wände sichtbar, färben sich beim Ausbluten rot. */
   private updateReviveIcons() {
-    for (const s of this.slots) {
+    for (const s of this.slots.filter(Boolean)) {
       if (!s || s.index === this.localIndex) continue;
       let icon = this.reviveIcons.get(s.index);
       const show = s.connected && s.down.state === 'amBoden';
@@ -1695,6 +1756,12 @@ export class Game {
     }
   }
 
+  /** Später Beitritt: zuschauen bis zur nächsten Runde (dann `respawn`). */
+  private makeSpectator(s: Slot) {
+    s.down.state = 'tot';
+    s.player.bleedOut();
+  }
+
   /** Neue Runde nach dem Ausbluten: am Start mit Pistole, Weste und Wunderwaffe. */
   private respawn(s: Slot) {
     const start = this.level.data.playerStarts[s.index % this.level.data.playerStarts.length];
@@ -1718,12 +1785,17 @@ export class Game {
    */
   private updateMoneyRequest(s: Slot) {
     if (!this.inputOf(s).pressed('teilen')) return;
-    const other = this.slots.find((o) => o && o !== s && o.connected);
-    if (!other) return;
+    // Koop bis 4: Anfrage geht an den nächsten Mitspieler, der stehend in der Nähe ist
+    const others = this.slots.filter((o) => o && o !== s && o.connected && !o.player.dead);
+    if (others.length === 0) return;
+    const dist = (o: Slot) => Math.hypot(o.player.position.x - s.player.position.x, o.player.position.z - s.player.position.z);
+    const other = others.reduce((a, b) => (dist(b) < dist(a) ? b : a));
     const req = this.money.accept(s.index, s.wallet.points, this.now);
     if (req) {
+      const asker = this.slots[req.from];
+      if (!asker?.connected) return;
       s.wallet.points -= req.amount;
-      other.wallet.points += req.amount;
+      asker.wallet.points += req.amount;
       this.emit({ kind: 'geld', from: s.index, to: req.from, amount: req.amount });
       return;
     }
@@ -1742,7 +1814,7 @@ export class Game {
   /** Punkte-Faktor: Doppelte Punkte × Blutmond. */
   private updateMultipliers() {
     const m = (this.drops.doubleActive ? 2 : 1) * (this.rounds.type === 'blutmond' ? SPECIAL_ROUNDS.blutmond.pointFactor : 1);
-    for (const s of this.slots) if (s) s.wallet.multiplier = m;
+    for (const s of this.slots.filter(Boolean)) if (s) s.wallet.multiplier = m;
   }
 
   spawnDrop(kind: DropKind, at: Vec3): Drop {
@@ -1754,7 +1826,7 @@ export class Game {
   private pickUpDrop(d: Drop, by: Slot) {
     switch (d.kind) {
       case 'munition':
-        for (const s of this.slots) if (s?.connected) for (const w of s.weapons) w.refill();
+        for (const s of this.slots.filter(Boolean)) if (s?.connected) for (const w of s.weapons) w.refill();
         break;
       case 'doppelt':
         this.drops.activateDouble();
@@ -2187,7 +2259,7 @@ export class Game {
 
   /** Schlackepresse: Vorgang und Abholzeit (Host/Einzelspieler). */
   private updatePresses(dt: number) {
-    for (const s of this.slots) {
+    for (const s of this.slots.filter(Boolean)) {
       if (!s) continue;
       const pr = s.press;
       if (pr.phase === 'leer') continue;
@@ -2281,7 +2353,8 @@ export class Game {
 
   /** Waffen über der Kiste: im Koop nebeneinander, allein mittig. */
   private boxOffset(i: number): number {
-    return this.slots.filter((x) => x?.connected).length > 1 ? (i === 0 ? -0.35 : 0.35) : 0;
+    // Angebote nebeneinander, wenn mehrere ziehen: Plätze 0–3 auf −0,45 … +0,45 m
+    return this.slots.filter((x) => x?.connected).length > 1 ? -0.45 + 0.3 * i : 0;
   }
 
   private updateBox(dt: number) {

@@ -29,6 +29,15 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Koop bis 4 Spieler (10.12., T: „mit 4 Leuten wie bei CoD“; Antworten: per Code bis 3 Gäste, auch während des Spiels; mehr Zombies je Spieler; nur Namen, keine Farben; Ende erst, wenn alle liegen):**
+- `NetSession` (net.ts): Host führt bis zu 3 Gäste (Stern über den Host), Plätze 1–3; `send` an alle, `sendTo(i)`, Rückrufe mit Platz. Vierter Beitritt → „Raum ist voll“. Gast erfährt seinen Platz (PeerJS: Text `platz:N`, lokal: `willkommen` mit index).
+- Lobby beim Host: Code + „Spiel starten (N Spieler)“ (`#lobby-start`), auch allein startbar; Raum bleibt offen. Später Beitretende schauen bis zur nächsten Runde zu (`makeSpectator`, Zustand `tot` → `respawn`).
+- Schnappschuss: `points` je Platz (Länge u8), `idx` je Spieler. Gast legt Mitspieler-Slots aus dem Schnappschuss an/entfernt sie (`syncGuestSlots`) und zeigt alle Figuren.
+- Zombies ×1 / 1,5 / 2 / 2,5 für 1–4 Spieler (`playerFactor`), gleichzeitig höchstens 24. Waffenkiste: 4 Angebote nebeneinander. 4 Startpunkte. Namensschild „Spieler N“ über jeder Mitspieler-Figur (durch Wände sichtbar).
+- Geld-Anfrage geht an den nächsten stehenden Mitspieler; das Geld bekommt immer der Anfragende.
+- Schüsse aller Spieler werden an alle Gäste weitergereicht (eigene verwirft der Gast).
+- Nicht getestet: echtes Internet-Koop (PeerJS-Vermittler in der Testumgebung gesperrt); getestet mit 4 Tabs über BroadcastChannel. Leistung zu viert auf schwacher Hardware nicht gemessen.
+
 **Waffen realistisch abgeleitet (10.12., T: „wie im realen Leben, Scharfschütze stärker als Pistole, höhere Entfernung“; Antworten: nach Realität + BO6-Verhältnissen, Zielkurve anpassen, Scharf ohne Abfall / Schrot stark abfallend):**
 - Ankerpunkt Sturmgewehr = XM4 (59 / Kopf ×4,65, belegt). Alle anderen **geschätzt** nach Kaliber und Rolle: Kopf ×4 (Pistole, MP, LMG), ×4,65 (Gewehre), ×5 (Scharfschütze), ×2 je Schrotkugel.
 - Körperschaden: Pistole 40, Hornisse 35, Bulle .44 60; Wespe 45, Funke 40, Brummer 50; Ackermann 59, Hammerschlag (7,62 mm) 100, Feldkarabiner 95; Kettensäge (7,62 mm LMG) 90, Sturmglocke 75; Pumpe 8×45, Zwilling 10×40, Mähdrescher 8×35; Langer Atem 400 (Kopf 2000 = ein Kopfschuss bis Runde 15+), Habicht 200.

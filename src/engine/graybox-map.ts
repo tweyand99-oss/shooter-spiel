@@ -149,6 +149,8 @@ export function buildGrayboxMap(): THREE.Group {
   // Spieler, Straßen-Spawns, Zonen, Waffenkiste
   marker('spieler_start_1', -2, 0, 0, Math.PI / 2);
   marker('spieler_start_2', 2, 0, 0, -Math.PI / 2);
+  marker('spieler_start_3', 0, 0, -2, 0); // Koop bis 4 [T 10.12.]
+  marker('spieler_start_4', 0, 0, 2, Math.PI);
   marker('zone_strasse_0', 0, 0, 0);
   // Gullys: hier kriechen die Kriecher heraus
   for (const [i, x, z] of [[1, -8, -4], [2, 6, 5], [3, 14, -6]] as const) {

@@ -18,7 +18,7 @@ Sprache im Projekt: **Deutsch** (Texte im Spiel, Kommentare, Commit-Nachrichten)
 
 - **Immer nur eine KI zur selben Zeit.** Nie gleichzeitig Gemini und Claude an diesem Repo arbeiten lassen.
 - **Kein Umbau der Architektur.** Kein Wechsel auf JavaScript, React, Tailwind, Socket.io oder andere Frameworks. Keine neuen Abhängigkeiten ohne Rückfrage bei Timo.
-- **Keine Server, keine Kosten.** Das Spiel läuft komplett im Browser über GitHub Pages; Koop läuft Peer-to-Peer über PeerJS (WebRTC). Höchstens 2 Spieler.
+- **Keine Server, keine Kosten.** Das Spiel läuft komplett im Browser über GitHub Pages; Koop läuft Peer-to-Peer über PeerJS (WebRTC). Höchstens 4 Spieler (Host + 3 Gäste, Stern-Verbindung über den Host) [T 10.12.].
 - **Kleine Schritte.** Eine Aufgabe → testen → committen → `docs/UEBERGABE.md` aktualisieren → Pull Request (siehe Abschnitt 5).
 - **Tests müssen grün bleiben.** Vor jedem Commit `npm test` und `npm run build`. Wenn möglich auch `npm run test:e2e`.
 - **Nichts löschen, was du nicht verstehst.** Bei Unklarheit lieber in `docs/UEBERGABE.md` unter „Offene Fragen“ notieren.

@@ -4,7 +4,7 @@ import { InputManager } from './engine/input';
 import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
-import { NetSession, RemoteInput, BUSY_TEXT, type NetBackend } from './engine/net';
+import { NetSession, BUSY_TEXT, FULL_TEXT, type NetBackend } from './engine/net';
 import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
 import { AutoQuality, QUALITY_PRESETS, type QualityLevel } from './logic/quality';
@@ -38,7 +38,7 @@ let game: Game | null = null;
 let mode: 'menu' | 'solo' | 'host' | 'gast' = 'menu';
 let paused = false;
 let net: NetSession | null = null;
-let remote: RemoteInput | null = null;
+let hostHook: { updateRemotes(): void } | null = null;
 let guestHook: { onFrame(): void } | null = null;
 
 // --- Grafikstufen ----------------------------------------------------------
@@ -87,7 +87,7 @@ window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
 // --- Spielstart --------------------------------------------------------------
-async function newGame(role: 'solo' | 'host' | 'gast', players: 1 | 2, localIndex: number): Promise<Game> {
+async function newGame(role: 'solo' | 'host' | 'gast', players: number, localIndex: number): Promise<Game> {
   menu.show('Siedlung Glutfeld', { text: 'Karte wird geladen …' });
   const physics = await initPhysics();
   const level = await buildLevel(buildGrayboxMap(), physics);
@@ -244,13 +244,22 @@ async function hostFlow() {
     codeEl.className = 'raumcode';
     codeEl.id = 'raumcode';
     codeEl.textContent = code;
-    menu.show('Koop hosten', {
-      text: 'Gib deinem Mitspieler diesen Code. Das Spiel startet, sobald er beigetreten ist.',
-      custom: codeEl,
-      buttons: [{ label: 'Abbrechen', onClick: reloadToMenu }],
-      back: reloadToMenu,
-    });
-    net.onPeerJoined(() => void startHost());
+    const showLobby = () => {
+      if (mode === 'host') return;
+      const n = net?.peerIndices.length ?? 0;
+      menu.show('Koop hosten', {
+        text: `Gib deinen Mitspielern diesen Code (bis zu 3). Beigetreten: ${n} von 3. Später kann noch jemand dazukommen – er spielt ab der nächsten Runde mit.`,
+        custom: codeEl,
+        buttons: [
+          { label: n > 0 ? `Spiel starten (${n + 1} Spieler)` : 'Spiel starten (allein, andere können beitreten)', id: 'lobby-start', onClick: () => void startHost() },
+          { label: 'Abbrechen', onClick: reloadToMenu },
+        ],
+        back: reloadToMenu,
+      });
+    };
+    showLobby();
+    net.onPeerJoined(() => showLobby());
+    net.onPeerLeft(() => showLobby());
   } catch {
     menu.show('Raum konnte nicht geöffnet werden', {
       text: 'Der Vermittlungsdienst ist gerade nicht erreichbar. Prüfe die Internetverbindung.',
@@ -266,12 +275,13 @@ async function hostFlow() {
 async function startHost() {
   if (!net || mode === 'host') return;
   mode = 'host';
-  const g = await newGame('host', 2, 0);
-  remote = new RemoteInput();
-  g.setRemoteInput(1, remote);
-  attachHost(g, net, remote, () => hud.toast('Dein Mitspieler hat das Spiel verlassen. Du spielst alleine weiter.', 5), () => settings.figur);
+  const g = await newGame('host', 1, 0);
+  hostHook = attachHost(g, net,
+    (i) => { if (game) hud.toast(`Spieler ${i + 1} ist beigetreten${g.rounds.round > 1 || g.rounds.pauseSecondsLeft <= 0 ? ' – spielt ab der nächsten Runde mit' : ''}.`, 3); },
+    (i) => hud.toast(net?.connected ? `Spieler ${i + 1} hat das Spiel verlassen.` : 'Alle Mitspieler sind weg. Du spielst alleine weiter.', 5),
+    () => settings.figur);
   enterPlay();
-  hud.toast('Mitspieler ist da – viel Glück!', 3);
+  hud.toast(net.connected ? 'Mitspieler sind da – viel Glück!' : 'Raum bleibt offen – Mitspieler können jederzeit beitreten.', 3);
 }
 
 function joinScreen(prefill = '') {
@@ -297,10 +307,10 @@ async function joinFlow(code: string) {
   try {
     await net.join(code);
   } catch (e) {
-    const busy = e instanceof Error && e.message === BUSY_TEXT;
-    menu.show(busy ? 'Raum ist besetzt' : 'Verbindung fehlgeschlagen', {
+    const busy = e instanceof Error && (e.message === BUSY_TEXT || e.message === FULL_TEXT);
+    menu.show(busy ? 'Raum ist voll' : 'Verbindung fehlgeschlagen', {
       text: busy
-        ? 'In diesem Raum läuft schon ein Spiel. Der Host muss einen neuen Raum öffnen.'
+        ? 'In diesem Raum spielen schon 4 Leute. Warte, bis jemand geht, oder öffne einen eigenen Raum.'
         : 'Der Raum wurde nicht gefunden oder das Netz lässt keine Direktverbindung zu (häufig bei Mobilfunk-Internet).',
       buttons: [
         { label: 'Erneut versuchen', id: 'fehler-erneut', onClick: () => void joinFlow(code) },
@@ -311,7 +321,7 @@ async function joinFlow(code: string) {
     return;
   }
   mode = 'gast';
-  const g = await newGame('gast', 2, 1);
+  const g = await newGame('gast', net.index + 1, net.index);
   guestHook = attachGuest(g, net, input, () => {
     hud.visible = false;
     menu.show('Host hat das Spiel verlassen', { text: 'Zurück zum Hauptmenü …', buttons: [{ label: 'Hauptmenü', onClick: reloadToMenu }] });
@@ -369,7 +379,7 @@ input.onControllerConnected(() => { if (menu.isOpen && game) hud.toast('Controll
 let lastSimAt = performance.now();
 function simulate(dt: number) {
   lastSimAt = performance.now();
-  remote?.update();
+  hostHook?.updateRemotes();
   game!.update(dt);
 }
 // Koop: Ist der Tab verdeckt, liefert der Browser keine Bilder mehr – das Spiel muss trotzdem

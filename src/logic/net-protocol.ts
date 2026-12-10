@@ -29,6 +29,8 @@ export interface SnapPlayer {
   revive?: number;
   /** Paket 4: Perks als Bitfeld (Reihenfolge PERK_IDS). */
   perks?: number;
+  /** Spielplatz 0–3 (Koop bis 4); fehlt = Reihenfolge im Feld. */
+  idx?: number;
 }
 
 /** Waffen-Zusatz in ein Byte packen (Aufrüstung, Seltenheit, Presse). */
@@ -53,7 +55,7 @@ export type NetMsg =
       p: V3;
       crouched: boolean;
     }
-  | { t: 'snap'; tick: number; round: number; roundPause: boolean; gameOver: boolean; players: SnapPlayer[]; zombies: SnapZombie[]; points: [number, number]; roundType: number; doubleLeft: number }
+  | { t: 'snap'; tick: number; round: number; roundPause: boolean; gameOver: boolean; players: SnapPlayer[]; zombies: SnapZombie[]; /** Punkte je Spielplatz 0–3. */ points: number[]; roundType: number; doubleLeft: number }
   | { t: 'event'; kind: string; data: unknown }
   | { t: 'bye' };
 
@@ -120,7 +122,8 @@ export function encode(m: NetMsg): ArrayBuffer {
       break;
     case 'snap':
       w.u32(m.tick); w.u16(m.round); w.u8((m.roundPause ? 1 : 0) | (m.gameOver ? 2 : 0));
-      w.i32(m.points[0]); w.i32(m.points[1]);
+      w.u8(m.points.length);
+      for (const pt of m.points) w.i32(pt);
       w.u8(m.roundType); w.f32(m.doubleLeft);
       w.u8(m.players.length);
       for (const p of m.players) {
@@ -134,6 +137,7 @@ export function encode(m: NetMsg): ArrayBuffer {
         w.u8(p.vest ?? 0); w.u16(Math.round(p.vestDur ?? 0));
         w.u8(p.life ?? 0); w.u8(Math.ceil(p.bleed ?? 0)); w.u8(Math.round(p.revive ?? 0));
         w.u16(p.perks ?? 0);
+        w.u8(p.idx ?? 0);
       }
       w.u8(m.zombies.length);
       for (const z of m.zombies) { w.u16(z.id); w.f32(z.p[0]); w.f32(z.p[1]); w.f32(z.p[2]); w.u8(z.s); w.f32(z.hp); w.u8(z.k); w.u8(z.a); }
@@ -162,7 +166,8 @@ export function decode(b: ArrayBuffer): NetMsg {
     }
     case TYPE.snap: {
       const tick = r.u32(), round = r.u16(), flags = r.u8();
-      const points: [number, number] = [r.i32(), r.i32()];
+      const points: number[] = [];
+      for (let n = r.u8(), i = 0; i < n; i++) points.push(r.i32());
       const roundType = r.u8(), doubleLeft = r.f32();
       const players: SnapPlayer[] = [];
       for (let n = r.u8(), i = 0; i < n; i++) {
@@ -176,7 +181,8 @@ export function decode(b: ArrayBuffer): NetMsg {
         const vest = r.u8(), vestDur = r.u16();
         const life = r.u8(), bleed = r.u8(), revive = r.u8();
         const perks = r.u16();
-        players.push({ p, yaw, pitch, hp, crouched, weapons, held, ammo, reserve, mods, ammoTypes, vest, vestDur, life, bleed, revive, perks });
+        const idx = r.u8();
+        players.push({ p, yaw, pitch, hp, crouched, weapons, held, ammo, reserve, mods, ammoTypes, vest, vestDur, life, bleed, revive, perks, idx });
       }
       const zombies: SnapZombie[] = [];
       for (let n = r.u8(), i = 0; i < n; i++) {
