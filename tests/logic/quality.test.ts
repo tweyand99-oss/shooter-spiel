@@ -42,9 +42,9 @@ test('bleibt an den Grenzen (niedrig/hoch) stehen', () => {
 });
 
 test('Voreinstellungen entsprechen dem Plan', () => {
-  expect(QUALITY_PRESETS.niedrig).toEqual({ pixelRatio: 0.75, shadows: false, shadowMapSize: 0, drawDistance: 60, maxDecals: 20 });
-  expect(QUALITY_PRESETS.mittel).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 512, drawDistance: 90, maxDecals: 60 });
-  expect(QUALITY_PRESETS.hoch).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 1024, drawDistance: 120, maxDecals: 150 });
+  expect(QUALITY_PRESETS.niedrig).toEqual({ pixelRatio: 0.75, shadows: false, shadowMapSize: 0, drawDistance: 60, maxDecals: 20, bloom: false });
+  expect(QUALITY_PRESETS.mittel).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 512, drawDistance: 90, maxDecals: 60, bloom: false });
+  expect(QUALITY_PRESETS.hoch).toEqual({ pixelRatio: 1.0, shadows: true, shadowMapSize: 1024, drawDistance: 120, maxDecals: 150, bloom: true });
 });
 
 test('Prüfung #8: eine Stufe, die schon gescheitert ist, wird nicht ständig neu versucht', () => {

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { createRenderer, createBaseScene, AtmosphereFader } from './engine/renderer';
 import { initPhysics } from './engine/physics';
 import { InputManager } from './engine/input';
@@ -5,6 +6,7 @@ import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
 import { buildFactoryMap } from './engine/factory-map';
+import { placeProps } from './engine/props';
 import { NetSession, BUSY_TEXT, FULL_TEXT, type NetBackend } from './engine/net';
 import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
@@ -30,8 +32,21 @@ const { scene, camera, sun, ground } = createBaseScene();
 scene.add(camera); // Waffe hängt an der Kamera
 Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
 sun.shadow.camera.updateProjectionMatrix();
+// Umgebungslicht aus einem echten Panorama (Poly Haven „Factory Yard“, CC0); ohne Datei bleibt es beim Grundlicht.
+// Erst beim Spielstart laden: das Umrechnen (PMREM) blockiert kurz und soll das Menü nicht ausbremsen.
+// Auf „niedrig“ bleibt es aus (spart Rechenzeit je Bildpunkt).
+let envLoaded: Promise<void> | null = null;
+let envMap: THREE.Texture | null = null;
+const loadEnvironmentOnce = () => (envLoaded ??= renderer
+  .loadEnvironment(scene, `${import.meta.env.BASE_URL}assets/himmel/factory_yard_1k.hdr`, 0.3)
+  .then(() => { envMap = scene.environment; applyEnvironment(); })
+  .catch((e) => console.warn('Umgebungslicht nicht geladen', e)));
+function applyEnvironment() { scene.environment = quality === 'niedrig' ? null : envMap; }
 
 let settings: Settings = await loadSettings();
+// Feste Grafikstufe für Tests/Vergleichsbilder, z. B. ?grafik=hoch (wird nicht gespeichert)
+const forcedQuality = params.get('grafik');
+if (forcedQuality === 'niedrig' || forcedQuality === 'mittel' || forcedQuality === 'hoch') settings = { ...settings, quality: forcedQuality };
 const input = new InputManager({ target: window, doc: document, bindings: settings.bindings, sensMouse: settings.sensMouse, sensPad: settings.sensPad, invertY: settings.invertY });
 const audio = new GameAudio();
 const hud = new Hud();
@@ -52,6 +67,8 @@ function applyQuality(q: QualityLevel) {
   const p = QUALITY_PRESETS[q];
   renderer.setPixelRatio(p.pixelRatio);
   renderer.setShadows(p.shadows, p.shadowMapSize);
+  renderer.setBloom(p.bloom && game !== null); // im Menü gibt es nichts zum Leuchten
+  applyEnvironment();
   sun.castShadow = p.shadows;
   if (p.shadows && sun.shadow.mapSize.x !== p.shadowMapSize) {
     sun.shadow.mapSize.set(p.shadowMapSize, p.shadowMapSize);
@@ -93,7 +110,10 @@ window.addEventListener('keydown', unlockAudio);
 async function newGame(role: 'solo' | 'host' | 'gast', players: number, localIndex: number): Promise<Game> {
   menu.show(mapName === 'glutwerk' ? 'Glutwerk' : 'Siedlung Glutfeld', { text: 'Karte wird geladen …' });
   const physics = await initPhysics();
-  const level = await buildLevel(mapName === 'glutwerk' ? buildFactoryMap() : buildGrayboxMap(), physics);
+  await loadEnvironmentOnce();
+  const mapRoot = mapName === 'glutwerk' ? buildFactoryMap() : buildGrayboxMap();
+  if (mapRoot.userData.props) await placeProps(mapRoot, mapRoot.userData.props);
+  const level = await buildLevel(mapRoot, physics);
   scene.add(level.scene);
   ground.removeFromParent(); // die Karte hat ihren eigenen Boden (sonst flimmert es)
   const g = new Game(scene, camera, level, physics, input, { players, localIndex, role, maxDecals: QUALITY_PRESETS[quality].maxDecals });
@@ -102,6 +122,7 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: number, localInd
   void g.setLocalFigure(settings.figur);
   g.zombies.lowQuality = quality === 'niedrig';
   applyQuality(quality);
+  renderer.setBloom(QUALITY_PRESETS[quality].bloom);
   g.onEvent((e) => {
     audio.onGameEvent(e, g.localIndex);
     if (e.kind === 'spielerTreffer' && e.player === g.localIndex) { hud.hurtFlash(); input.rumble(0.7, 180); }
@@ -478,6 +499,7 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     get quality() { return quality; },
     get lastEffect() { return game?.lastEffect ?? ''; },
     setQuality(q: QualityLevel) { settings = { ...settings, quality: q }; applyQuality(q); },
-    setFigure(id: string) { settings = { ...settings, figur: id }; void saveSettings(settings); },
+    // Gibt das Speichern zurück, damit Tests vor dem Neuladen darauf warten können
+    setFigure(id: string) { settings = { ...settings, figur: id }; return saveSettings(settings); },
   };
 }

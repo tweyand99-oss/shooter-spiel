@@ -28,3 +28,12 @@ rust_coarse_01, brown_planks_05.
 ## Figur „Mira“ (`figuren/meshy-rig.glb`, 10.12.2026)
 
 Eigenes Modell von Timo Weyand, erstellt mit Meshy AI (Datei `fertiges_modell_game_ready.glb`). Mitgeliefertes Meshy-Skelett entfernt und mit `riggen.py` neu geriggt; Animationen: Quaternius Universal Animation Library (CC0).
+
+## Ausstattung und Umgebungslicht Fabrik „Glutwerk“ (`assets/modelle/`, `assets/himmel/`, 10.12.2026)
+
+Poly Haven (https://polyhaven.com), **CC0**, bezogen über die GitHub-Spiegel `zuujis-cc0/polyhaven-models-*` und
+`zuujis-cc0/polyhaven-hdris-industrial`. Modelle mit gltf-transform vereinfacht, Texturen als WebP (512–1024 px), meshopt.
+Modelle: Barrel_01, Barrel_02, barrel_03, cardboard_box_01, concrete_road_barrier, covered_car, exterior_aircon_unit,
+korean_fire_extinguisher_01, metal_jerrycan, metal_tool_chest, metal_trash_can, old_tyre, overhead_crane,
+portable_generator, portable_welding_cart, power_box_01, propane_tank, utility_box_01, water_manhole_cover,
+wooden_crate_02, wooden_military_crate. Panorama: factory_yard (1K, HDR).

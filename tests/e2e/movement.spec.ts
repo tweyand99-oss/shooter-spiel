@@ -8,10 +8,11 @@ const pos = (page: Page) =>
   });
 
 test('W eine Sekunde halten bewegt den Spieler 4,5–5,6 m (BO6: 5,0 m/s)', async ({ page }) => {
-  await page.goto('./?start=solo&karte=siedlung');
+  // Echtzeit-Messung: niedrige Stufe, damit langsames Software-Zeichnen (ohne Grafikkarte) das Ergebnis nicht verfälscht
+  await page.goto('./?start=solo&karte=siedlung&grafik=niedrig');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click(); // Start-Hinweis schließen
-  await page.waitForTimeout(500); // landen lassen
+  await page.waitForTimeout(1500); // landen lassen, Shader beim Start fertig übersetzen (Software-Zeichnen ist langsam)
 
   const a = await pos(page);
   await page.keyboard.down('KeyW');
@@ -26,10 +27,10 @@ test('W eine Sekunde halten bewegt den Spieler 4,5–5,6 m (BO6: 5,0 m/s)', asyn
 });
 
 test('Sprinten ist schneller als Gehen', async ({ page }) => {
-  await page.goto('./?start=solo&karte=siedlung');
+  await page.goto('./?start=solo&karte=siedlung&grafik=niedrig');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1500); // Start-Ruckler (Shader übersetzen) abwarten
 
   const a = await pos(page);
   await page.keyboard.down('ShiftLeft');
@@ -45,10 +46,10 @@ test('Sprinten ist schneller als Gehen', async ({ page }) => {
 });
 
 test('Sprung erreicht etwa 1,1 m, Ducken senkt die Augen auf 1,0 m', async ({ page }) => {
-  await page.goto('./?start=solo&karte=siedlung');
+  await page.goto('./?start=solo&karte=siedlung&grafik=niedrig');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1500); // Start-Ruckler (Shader übersetzen) abwarten
 
   // erst die Aufzeichnung starten, dann springen
   await page.evaluate(() => {
@@ -74,10 +75,10 @@ test('Sprung erreicht etwa 1,1 m, Ducken senkt die Augen auf 1,0 m', async ({ pa
 });
 
 test('F4 Bunny-Hopping: Leertaste halten springt immer wieder, Tempo bleibt ≈ Sprint, nie darüber', async ({ page }) => {
-  await page.goto('./?start=solo&karte=siedlung');
+  await page.goto('./?start=solo&karte=siedlung&grafik=niedrig');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1500); // Start-Ruckler (Shader übersetzen) abwarten
   await page.evaluate(() => {
     const w = window as unknown as { __game: { player: { position: P; grounded: boolean } }; __jumps: number; __maxV: number };
     const p = w.__game.player;

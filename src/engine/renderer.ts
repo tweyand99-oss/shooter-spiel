@@ -1,10 +1,19 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 
 export interface GameRenderer {
   readonly three: THREE.WebGLRenderer;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   setPixelRatio(r: number): void;
   setShadows(on: boolean, mapSize?: number): void;
+  /** Leuchten heller Flächen (Lava, Lampen) ein/aus. */
+  setBloom(on: boolean): void;
+  /** Lädt ein HDR-Panorama als Umgebungslicht/Spiegelung (Himmel bleibt der Farbverlauf). */
+  loadEnvironment(scene: THREE.Scene, url: string, intensity?: number): Promise<void>;
   /** Zuletzt gewählte Schattenauflösung (für Lichter). */
   readonly shadowMapSize: number;
   /** Gleitender Mittelwert der Bilder pro Sekunde über ca. 1 s. */
@@ -16,11 +25,34 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   const three = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   three.outputColorSpace = THREE.SRGBColorSpace;
   three.shadowMap.type = THREE.PCFShadowMap;
+  // Filmische Farbabbildung: helle Lava/Lampen brennen nicht hart aus [T: 75 % Optik]
+  three.toneMapping = THREE.ACESFilmicToneMapping;
+  three.toneMappingExposure = 1.0;
+
+  // Nachbearbeitung nur bei Bloom; sonst direkt zeichnen (spart einen Durchgang)
+  let composer: EffectComposer | null = null;
+  let renderPass: RenderPass | null = null;
+  let bloomOn = false;
+  const ensureComposer = () => {
+    if (composer) return composer;
+    composer = new EffectComposer(three);
+    renderPass = new RenderPass(new THREE.Scene(), new THREE.Camera());
+    composer.addPass(renderPass);
+    // halbe Auflösung reicht für das weiche Leuchten; Schwelle hoch → nur Lava/Lampen leuchten
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 1.0);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    return composer;
+  };
 
   let basePixelRatio = 1;
   const resize = () => {
     three.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * basePixelRatio);
     three.setSize(window.innerWidth, window.innerHeight, false);
+    if (composer) {
+      composer.setPixelRatio(three.getPixelRatio());
+      composer.setSize(window.innerWidth, window.innerHeight);
+    }
   };
   resize();
   window.addEventListener('resize', resize);
@@ -41,7 +73,14 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         cam.aspect = aspect;
         cam.updateProjectionMatrix();
       }
-      three.render(scene, camera);
+      if (bloomOn) {
+        const c = ensureComposer();
+        renderPass!.scene = scene;
+        renderPass!.camera = camera;
+        c.render();
+      } else {
+        three.render(scene, camera);
+      }
 
       const now = performance.now();
       frameTimes.push(now);
@@ -57,6 +96,20 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       three.shadowMap.enabled = on;
       shadowMapSize = mapSize;
       three.shadowMap.needsUpdate = true;
+    },
+    setBloom(on) {
+      bloomOn = on;
+      if (on) { ensureComposer(); resize(); }
+    },
+    async loadEnvironment(scene, url, intensity = 0.6) {
+      const tex = await new HDRLoader().loadAsync(url);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      const pmrem = new THREE.PMREMGenerator(three);
+      const env = pmrem.fromEquirectangular(tex).texture;
+      tex.dispose();
+      pmrem.dispose();
+      scene.environment = env;
+      scene.environmentIntensity = intensity;
     },
   };
 }
@@ -147,11 +200,16 @@ export function createBaseScene(): { scene: THREE.Scene; camera: THREE.Perspecti
         top: { value: new THREE.Color(0x14182e) },
         bottom: { value: horizon.clone() },
       },
-      vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      // Immer ganz hinten (xyww, Tiefe 1): unabhängig von der Sichtweite der Grafikstufe.
+      // Nach allen festen Teilen zeichnen → verdeckte Bildpunkte werden nicht berechnet.
+      depthFunc: THREE.LessEqualDepth,
+      vertexShader: 'varying vec3 vPos; void main(){ vPos = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
       fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){ float h = clamp(normalize(vPos).y * 1.4 + 0.1, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, h), 1.0); }',
     }),
   );
   sky.name = 'himmel';
+  sky.frustumCulled = false;
+  sky.renderOrder = 1000;
   scene.add(sky);
 
   const ground = new THREE.Mesh(

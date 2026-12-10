@@ -45,14 +45,17 @@ test('Fabrik Glutwerk: Marker, Zonen und Wege von jedem Spawn zum Start', async 
 
 test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }) => {
   test.skip(!(globalThis as Any).process?.env?.FABRIK_BILDER, 'nur bei Bedarf');
+  test.setTimeout(240_000); // ohne Grafikkarte (Software-Zeichnen) dauert „hoch“ lange
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('./?start=solo');
+  const grafik = (globalThis as Any).process?.env?.FABRIK_GRAFIK ?? 'hoch';
+  await page.goto(`./?start=solo&grafik=${grafik}`);
   await page.waitForFunction(() => !!(window as Any).__game?.game);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(4000);
   await page.evaluate(STEP_FN);
   const views: [string, number, number, number, number][] = [
     ['hof', 0, 0, -1, 0.0], ['lager', -5, 20, 1, 0.0], ['verwaltung', -27, 25, 1, -Math.PI / 2],
     ['giesserei', 15, 20, 1, -Math.PI * 0.75], ['kesselhaus', 25, 47, 1, Math.PI], ['bahnhof', 25, 0, 1, -Math.PI / 2],
+    ['hof-ausstattung', 2, -4, 1, Math.PI * 0.85], ['giesserei-ausstattung', 14, 23, 1, 0.3],
   ];
   for (const [name, x, z, , yaw] of views) {
     await page.evaluate(([x, z, yaw]) => {
@@ -63,7 +66,7 @@ test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }
       g.local.player.pitch = -0.05;
       (window as Any).__step(5);
     }, [x, z, yaw]);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1500);
     await page.screenshot({ path: `/tmp/fabrik-${name}.png` });
   }
 });
