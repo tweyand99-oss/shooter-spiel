@@ -1,4 +1,4 @@
-import type { WeaponClass } from './weapons';
+import type { WeaponClass, WeaponStats } from './weapons';
 
 /**
  * Handhabung je Waffenklasse nach Black Ops 6 [T 10.12.: „alles nach CoD-Vorlage“, Vorlage BO6].
@@ -31,6 +31,17 @@ export const HANDLING: Record<WeaponClass, Handling> = {
   wunder: NONE,
 };
 
+/** Grundtempo (m/s), auf das sich `walk`/`sprint` der Klassen beziehen. */
+export const BASE_WALK = 5.0;
+export const BASE_SPRINT = 6.6;
+
+/** Wirksame Handhabung einer Waffe: eigene BO7-Werte, sonst die der Klasse (Tempo als Faktor). */
+export function handlingOf(st: Pick<WeaponStats, 'class' | 'handling'>): Handling {
+  const h = st.handling;
+  if (!h) return HANDLING[st.class];
+  return { adsMs: h.adsMs, sprintToFireMs: h.sprintToFireMs, walk: h.walk / BASE_WALK, sprint: h.sprint / BASE_SPRINT };
+}
+
 /** Anlegen: Fortschritt 0…1 ein Bild weiter. */
 export function stepAim(t: number, aiming: boolean, adsMs: number, dt: number): number {
   if (adsMs <= 0) return aiming ? 1 : 0;
@@ -39,6 +50,7 @@ export function stepAim(t: number, aiming: boolean, adsMs: number, dt: number): 
 }
 
 /** Darf nach dem Sprint schon geschossen werden? `sinceSprint` in s. */
-export function sprintReady(cls: WeaponClass, sinceSprint: number): boolean {
-  return sinceSprint * 1000 >= HANDLING[cls].sprintToFireMs;
+export function sprintReady(cls: WeaponClass | Handling, sinceSprint: number): boolean {
+  const ms = typeof cls === 'string' ? HANDLING[cls].sprintToFireMs : cls.sprintToFireMs;
+  return sinceSprint * 1000 >= ms;
 }

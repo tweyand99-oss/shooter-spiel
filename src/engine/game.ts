@@ -32,7 +32,7 @@ import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg, type SnapPlayer } from '../logic/net-protocol';
 import { STAMINA } from '../logic/stamina';
 import { recoilKick } from '../logic/recoil';
-import { HANDLING, stepAim, sprintReady } from '../logic/handling';
+import { HANDLING, handlingOf, stepAim, sprintReady } from '../logic/handling';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
@@ -959,7 +959,7 @@ export class Game {
       } else {
         const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
         if (inp.pressed('nachladen')) w.startReload(this.now);
-        if (wantFire && sprintReady(w.stats.class, s.player.sinceSprint) && w.tryFire(this.now)) {
+        if (wantFire && sprintReady(handlingOf(w.stats), s.player.sinceSprint) && w.tryFire(this.now)) {
           this.fireFx(s, w);
           this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
         }
@@ -1026,7 +1026,7 @@ export class Game {
       return;
     }
     const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
-    if (!wantFire || !sprintReady(w.stats.class, s.player.sinceSprint)) return;
+    if (!wantFire || !sprintReady(handlingOf(w.stats), s.player.sinceSprint)) return;
     if (w.tryFire(this.now)) {
       this.shoot(s, w);
     } else if (w.ammo === 0 && !w.reloading && w.reserve > 0) {
@@ -1091,7 +1091,7 @@ export class Game {
   /** Tempo und Anlegen der gehaltenen Waffe (BO6-Handhabung) vor dem Bewegungsschritt. */
   private prepHandling(s: Slot, dt: number) {
     const w = s.weapons[s.held];
-    const h = HANDLING[w ? w.stats.class : 'pistole'];
+    const h = w ? handlingOf(w.stats) : HANDLING.pistole;
     s.player.walkMul = h.walk;
     s.player.sprintMul = h.sprint;
     const want = this.inputOf(s).isDown('zielen') && !s.player.dead;

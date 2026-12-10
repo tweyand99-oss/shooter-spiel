@@ -23,3 +23,12 @@ test('LMG langsamer als Sturmgewehr langsamer als MP', () => {
   expect(HANDLING.gewehr.walk).toBeLessThan(HANDLING.mp.walk);
   expect(HANDLING.lmg.sprint).toBeLessThan(HANDLING.mp.sprint);
 });
+
+test('BO7-Handhabung je Waffe hat Vorrang vor der Klasse', async () => {
+  const { WEAPONS } = await import('../../src/logic/weapons');
+  const { handlingOf, BASE_WALK } = await import('../../src/logic/handling');
+  const h = handlingOf(WEAPONS.langer_atem);
+  expect(h.adsMs).toBe(510);
+  expect(h.walk).toBeCloseTo(4.8 / BASE_WALK);
+  expect(handlingOf(WEAPONS.zwilling)).toEqual(HANDLING.schrot); // ohne Vorbild: Klasse
+});
