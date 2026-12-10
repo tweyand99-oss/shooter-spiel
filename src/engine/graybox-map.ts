@@ -149,5 +149,15 @@ export function buildGrayboxMap(): THREE.Group {
   marker('zombie_spawn_strasse_4', 18, 0, 5);
   marker('waffenkiste_strasse', 15, 0, 6, Math.PI);
 
+  // Kaufstellen (Paket 2A, verteilt wie bei CoD): am Start Munitionskiste + 2 billige Wandwaffen,
+  // die teureren Wandkäufe in den Häusern (hinter den Türen). rot: lokale +Z zeigt von der Wand zum Spieler.
+  marker('munitionskiste_1', -15, 0, -6.6, 0);
+  marker('wandkauf_feldkarabiner', -4, 0, -7.85, 0); // Hausfront links, Straßenseite
+  marker('wandkauf_revolver', 4, 0, 7.85, Math.PI); // Hausfront rechts, Straßenseite
+  marker('wandkauf_smg', -5.85, 0, -12, Math.PI / 2); // Haus links, Westwand innen
+  marker('wandkauf_schrotflinte', 5.85, 0, -14, -Math.PI / 2); // Haus links, Ostwand innen
+  marker('wandkauf_sturmgewehr', -5.85, 0, 12, Math.PI / 2); // Haus rechts, Westwand innen
+  marker('wandkauf_schlachtermesser', 5.85, 0, 14, -Math.PI / 2); // Haus rechts, Ostwand innen
+
   return root;
 }

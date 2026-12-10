@@ -1,0 +1,96 @@
+import * as THREE from 'three';
+import type { MapData } from '../logic/map-markers';
+import { WALL_PRICES, type WallItem } from '../logic/shop';
+import { WEAPON_NAMES } from '../logic/weapons';
+import { WEAPON_SHAPES } from './weapon-view';
+
+/** Anzeige-Namen der Wandgegenstände. */
+export function wallItemName(item: WallItem): string {
+  return item === 'schlachtermesser' ? 'Schlachtermesser' : WEAPON_NAMES[item];
+}
+
+/**
+ * Kreidezeichnung einer Wandwaffe (Paket 2A): Umriss aus den Platzhalter-Maßen, Name, Preis.
+ * Eine kleine Canvas-Textur je Wandkauf (6 Stück) – kostet kaum Speicher.
+ */
+function chalkTexture(item: WallItem): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = 'rgba(240,240,230,0.92)';
+  g.fillStyle = 'rgba(240,240,230,0.92)';
+  g.lineWidth = 3;
+  g.lineJoin = 'round';
+  const midY = 52;
+  if (item === 'schlachtermesser') {
+    g.beginPath();
+    g.moveTo(40, midY + 6); g.lineTo(150, midY + 6); g.lineTo(210, midY - 4); g.lineTo(150, midY - 12); g.lineTo(40, midY - 12);
+    g.closePath(); g.stroke();
+    g.strokeRect(10, midY - 14, 30, 22);
+  } else {
+    const s = WEAPON_SHAPES[item];
+    const len = 60 + s.len * 180; // Lauflänge in Pixeln
+    const x0 = 128 - len / 2;
+    const h = 10 + s.h * 80;
+    g.strokeRect(x0, midY - h / 2, len, h); // Gehäuse/Lauf
+    g.beginPath(); g.moveTo(x0 + len * 0.62, midY + h / 2); g.lineTo(x0 + len * 0.66, midY + h / 2 + 24); g.lineTo(x0 + len * 0.74, midY + h / 2 + 24); g.lineTo(x0 + len * 0.72, midY + h / 2); g.stroke(); // Griff
+    if (s.features.includes('magazin')) g.strokeRect(x0 + len * 0.42, midY + h / 2, 10, 20);
+    if (s.features.includes('kolben')) { g.beginPath(); g.moveTo(x0 + len, midY - h / 2); g.lineTo(x0 + len + 26, midY - h / 2 + 4); g.lineTo(x0 + len + 26, midY + h / 2 + 12); g.lineTo(x0 + len, midY + h / 2); g.stroke(); }
+    if (s.features.includes('trommel')) { g.beginPath(); g.arc(x0 + len * 0.6, midY, h * 0.7, 0, Math.PI * 2); g.stroke(); }
+  }
+  g.font = 'bold 20px "Comic Sans MS", "Segoe Print", cursive';
+  g.textAlign = 'center';
+  g.fillText(`${wallItemName(item)} – ${WALL_PRICES[item] ?? 0}`, 128, 116);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Baut Kreidezeichnungen und Munitionskisten in die Szene. Gibt die Gruppe zurück (Freigeben über `disposeShopView`). */
+export function buildShopView(data: MapData): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'kaufstellen';
+  const plane = new THREE.PlaneGeometry(1.6, 0.8);
+  for (const w of data.wallBuys) {
+    if (!(w.item in WALL_PRICES)) continue;
+    const mat = new THREE.MeshBasicMaterial({ map: chalkTexture(w.item as WallItem), transparent: true, depthWrite: false });
+    const m = new THREE.Mesh(plane, mat);
+    m.name = `deko_wandkauf_${w.item}`;
+    m.position.set(w.pos.x, 1.45, w.pos.z);
+    m.rotation.y = w.rot;
+    m.translateZ(0.02); // knapp vor die Wand
+    root.add(m);
+  }
+  const crateGeo = new THREE.BoxGeometry(1.0, 0.55, 0.6);
+  const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a5a2a });
+  const stripeGeo = new THREE.BoxGeometry(1.02, 0.1, 0.62);
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe8c23a });
+  for (const [i, a] of data.ammoBoxes.entries()) {
+    const g = new THREE.Group();
+    g.name = `deko_munitionskiste_${i}`;
+    g.position.set(a.pos.x, 0, a.pos.z);
+    g.rotation.y = a.rot;
+    const crate = new THREE.Mesh(crateGeo, crateMat);
+    crate.position.y = 0.275;
+    crate.castShadow = true;
+    const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+    stripe.position.y = 0.4;
+    g.add(crate, stripe);
+    root.add(g);
+  }
+  return root;
+}
+
+export function disposeShopView(root: THREE.Group) {
+  root.removeFromParent();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    const mat = m.material as THREE.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.dispose();
+  });
+}
+

@@ -4,7 +4,8 @@ export const BOX_COST = 950;
 export const MOVE_CHANCE = 0.12;
 export const MIN_ROLLS_BEFORE_MOVE = 4;
 export const BOX_SPIN_SEC = 3;
-export const BOX_TAKE_SEC = 8;
+/** Gezogene Waffe bleibt so lange liegen [T 08.12.: „etwas länger“]. */
+export const BOX_TAKE_SEC = 20;
 /** Höchstens so viele Waffen trägt ein Spieler. */
 export const MAX_CARRIED = 2;
 

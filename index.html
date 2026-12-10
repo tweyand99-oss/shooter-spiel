@@ -33,24 +33,40 @@
       .hud-vignette { position: absolute; inset: 0; opacity: 0; transition: opacity .2s;
         background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 0, 0, .55) 80%, rgba(90, 0, 0, .9) 100%); }
       .hud-flash { position: absolute; inset: 0; opacity: 0; background: rgba(160, 0, 0, .35); }
-      .hud-runde { position: absolute; left: 28px; bottom: 24px; font: 700 54px/1 Georgia, serif; color: #b3121a;
-        text-shadow: 0 0 6px rgba(0,0,0,.8), 2px 2px 0 #3a0406; letter-spacing: 4px; }
+      /* unten links im CoD-Stil: Runde groß und rot, daneben Punkte, Leben, Weste (Paket 2A) */
+      .hud-links { position: absolute; left: 28px; bottom: 24px; display: flex; align-items: flex-end; gap: 18px; }
+      .hud-runde { font: 700 54px/1 Georgia, serif; color: #b3121a;
+        text-shadow: 0 0 6px rgba(0,0,0,.8), 2px 2px 0 #3a0406; letter-spacing: 4px; min-width: 40px; }
       .hud-runde.pause { opacity: .55; }
       .hud-runde.neu { animation: runde 2.4s ease-out; }
       @keyframes runde { 0% { color: #fff; transform: scale(1.4); transform-origin: left bottom; } 100% { color: #b3121a; transform: scale(1); } }
+      .hud-status { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; text-shadow: 0 1px 3px #000; }
+      .hud-status .punkte { font: 700 26px/1 system-ui, sans-serif; color: #ffe08a; }
+      .hud-balken { width: 190px; height: 9px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.25); border-radius: 2px; overflow: hidden; }
+      .hud-balken i { display: block; height: 100%; transition: width .15s; }
+      .hud-balken.leben i { background: linear-gradient(90deg, #c8241a, #ff6a4a); }
+      .hud-balken.leben.knapp i { background: #ff2a1a; animation: knapp .6s infinite alternate; }
+      @keyframes knapp { to { opacity: .45; } }
+      .hud-weste { display: flex; align-items: center; gap: 6px; font: 700 12px/1 system-ui, sans-serif; color: #9cc7ff; }
+      .hud-balken.weste { width: 160px; height: 7px; }
+      .hud-balken.weste i { background: linear-gradient(90deg, #3a7acc, #9cc7ff); }
+      .hud-mitspieler { position: absolute; left: 28px; bottom: 110px; display: flex; flex-direction: column; gap: 6px; text-shadow: 0 1px 3px #000; }
+      .hud-mitspieler div { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+      .hud-mitspieler b { color: #9cc7ff; min-width: 54px; }
+      .hud-mitspieler .hud-balken { width: 90px; height: 6px; }
+      .hud-mitspieler .hud-balken i { background: #9cc7ff; }
+      .hud-mitspieler .liegt { color: #ff6a4a; }
       .hud-munition { position: absolute; right: 28px; bottom: 24px; text-align: right; text-shadow: 0 1px 3px #000; }
-      .hud-munition .waffe { display: block; font-size: 15px; opacity: .85; }
+      .hud-munition .waffe { display: block; font: 700 16px/1.2 Georgia, serif; opacity: .9; letter-spacing: .5px; }
       .hud-munition .zahl { font: 700 34px/1.1 system-ui, sans-serif; }
       .hud-munition .zahl small { font-size: 18px; opacity: .7; }
       .hud-munition .tipp { display: block; font-size: 14px; color: var(--glut); }
       .hud-munition.leer .zahl { color: #ff4a3a; }
-      .hud-punkte { position: absolute; right: 28px; bottom: 120px; text-align: right; font-size: 18px; text-shadow: 0 1px 3px #000; }
-      .hud-punkte div { margin-top: 4px; }
-      .hud-punkte span { opacity: .75; margin-right: 10px; font-size: 14px; }
-      .hud-punkte .ich b { color: #ffe08a; }
-      .hud-punkte .mit b { color: #9cc7ff; }
-      .hud-hinweis { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 18px; padding: 6px 12px;
+      .hud-hinweis { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 18px; padding: 6px 12px 8px;
         background: rgba(0,0,0,.45); border-radius: 6px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+      .hud-hinweis.arm { color: #8a8a8a; }
+      .hud-hinweis .halten { display: block; height: 3px; margin-top: 5px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+      .hud-hinweis .halten i { display: block; height: 100%; background: #ffd34a; }
       .hud-boss { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(520px, 70vw); text-align: center;
         font: 700 16px/1.2 Georgia, serif; color: #ffb07a; text-shadow: 0 1px 3px #000; letter-spacing: 1px; }
       .hud-boss .leiste { margin-top: 5px; height: 10px; background: rgba(0,0,0,.6); border: 1px solid #5a1c08; border-radius: 3px; overflow: hidden; }

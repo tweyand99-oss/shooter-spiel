@@ -4,6 +4,23 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (früh) – Claude
+
+**Erledigt (Paket 2A „HUD und Kaufen“, Teil 1):** Timos Antworten 10.12.: Paket 2 in zwei Versionen (2A/2B); Aufrüsten × Seltenheit bleibt multiplikativ wie im Design (bis ×10); Kaufstellen verteilt wie bei CoD; Kaufen mit „E kurz halten“ (0,3 s).
+
+- Neues Logikmodul `src/logic/shop.ts` (Preise, Munitionskiste, Wandkauf, Schlachtermesser, `HoldBuy`) mit Tests.
+- Karte: neue Marker `wandkauf_<gegenstand>`, `munitionskiste_*`, `station_<art>` (für 2B) in `map-markers.ts`. Graybox: Munitionskiste + Feldkarabiner/Bulle .44 an der Straße, Wespe/Pumpe im linken Haus, Ackermann/Schlachtermesser im rechten Haus.
+- `src/engine/shop-view.ts`: Kreidezeichnungen (Canvas-Textur) und Munitionskiste.
+- Waffenkiste: Angebot 20 s; je Spieler eigene Ziehung (Koop gleichzeitig, Modelle nebeneinander), Umzug nur, wenn der andere nicht zieht.
+- HUD unten links: Runde, Punkte, Lebensleiste, Westenleiste (erscheint erst mit Westen in 2B); Mitspieler mit Punkten und Lebensbalken; Kaufhinweis grau bei zu wenig Punkten, Halte-Balken.
+- `WeaponState.upgrade` (0) als Vorbereitung für die Schlackepresse.
+
+**Nächster Schritt:** Paket 2B (Spezialwaffen-Station, Westen, Schlackepresse, Waffen-Werkstatt mit Munitionsarten und Seltenheit; Kisten-Waffen mit zufälliger Seltenheit).
+
+**Offen/ungetestet:** Gleichzeitige Kistenziehung im echten Koop nur über die Logik geprüft (kein Koop-Browsertest, PeerJS-Server aus der Testumgebung nicht erreichbar).
+
+---
+
 ## 09.12.2026 (Nacht) – Claude
 
 **Erledigt (Paket 1 „Fehler und Kampf“ aus `docs/superpowers/specs/2026-12-08-zombie-ausbau-design.md`, ohne 1.6 Geräusche):**
