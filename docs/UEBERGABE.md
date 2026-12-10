@@ -29,6 +29,15 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**CoD-Vorlage Black Ops 6 (10.12., T: „alles nach CoD-Vorlage“; Antworten: BO6/7, Kopf je Waffe, Bewegung/Sprung/Zielen/Leben, ohne Quelle bisherigen Wert lassen):**
+- Seltenheit ×1 / 1,5 / 2 / 3 / 4 und Schlackepresse ×2 je Stufe (1/2/4/8) wie BO6 Zombies (game8: Rarity vs Pack-a-Punch) → höchstens ×32.
+- Kopf je Waffe (`headMul`): bisher nur das Sturmgewehr (XM4: Crit ×4,65, BO6-Zombies-Patch Season 1); Körperschaden auf 59 gesenkt, damit der Kopfschaden etwa gleich bleibt. Alle anderen Waffen: ×2,5, weil keine Crit-Werte gefunden wurden.
+- Werte: Wespe = C9 (732/min, 30, 2,8 s), Sturmgewehr = XM4 (800/min, 30, 2,86 s), Mähdrescher = Maelstrom (300/min, 10, 3,13 s), Schrotflinte = Marine SP (63/min).
+- Bewegung: Grundwerte 5,0 / 6,6 m/s, geduckt 2,8 (C9); Sturmgewehr 4,9 / 6,5; LMG 4,5 / 6,0 (`src/logic/handling.ts`). Zielzeit Pistole 110, MP 210, Sturmgewehr 260, LMG 310 ms (Streuung und Sichtfeld laufen mit); Sprint-zu-Schuss MP 130, Sturmgewehr 180 ms.
+- Ohne Quelle unverändert: Sprung, Schwerkraft, Rutschen, Leben (100) und Heilung, Zombie-Leben (BO1-Kurve; für BO6 keine verlässliche Formel gefunden), Werte der übrigen Waffen, Zielen/Sprint-zu-Schuss für Schrot, Scharfschütze, Spezial, Wunder.
+- Sprint-zu-Schuss wirkt beim Gast nur lokal; der Host kennt den Sprint des Gastes nicht (kleine Lücke).
+- Gemini-Review PR #19 berechtigt: `.pyc` war eingecheckt → entfernt, `__pycache__/` und `*.pyc` in `.gitignore`. PR #21: Review wegen Gemini-Kontingent (HTTP 429/503) ausgefallen. PR #20 geschlossen (in #21 enthalten).
+
 **Feinschliff CoD (10.12., T 09.12./10.12.):**
 - Wiederbeleben 1,5 s, mit Wiederkehr 0,75 s (`DOWN.reviveSec`, `PERK_EFFECT.reviveSec`).
 - Zombie-Gangart gemischt wie CoD (`speedShares`): Runde 1–3 alle gehen, 4–7 zunehmend joggen (25→70 %), ab 8 sprinten 20 % (+5 % je Runde, höchstens 70 %). Tempo 1,6 / 3,0 / 4,4 m/s – Sprinter bleiben unter dem Gehtempo des Spielers (4,5).

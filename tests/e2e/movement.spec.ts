@@ -7,7 +7,7 @@ const pos = (page: Page) =>
     return { x: p.x, y: p.y, z: p.z };
   });
 
-test('W eine Sekunde halten bewegt den Spieler 4–5 m', async ({ page }) => {
+test('W eine Sekunde halten bewegt den Spieler 4,5–5,6 m (BO6: 5,0 m/s)', async ({ page }) => {
   await page.goto('./?start=solo');
   await page.waitForFunction(() => !!(window as unknown as { __game?: { player?: unknown } }).__game?.player);
   await page.locator('canvas').click(); // Start-Hinweis schließen
@@ -20,8 +20,8 @@ test('W eine Sekunde halten bewegt den Spieler 4–5 m', async ({ page }) => {
   await page.keyboard.up('KeyW');
 
   const dist = Math.hypot(b.x - a.x, b.z - a.z);
-  expect(dist).toBeGreaterThanOrEqual(4);
-  expect(dist).toBeLessThanOrEqual(5);
+  expect(dist).toBeGreaterThanOrEqual(4.5);
+  expect(dist).toBeLessThanOrEqual(5.6);
   expect(Math.abs(b.y - a.y)).toBeLessThan(0.05); // bleibt am Boden
 });
 

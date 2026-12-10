@@ -37,8 +37,8 @@ test('Waffen-Buffs (Doppelschlag, Flinkhand) wirken auf die Werte', () => {
   const w = new WeaponState('smg');
   w.setBuffs({ damage: 1.5, rpm: 1.33, reload: 0.5 });
   expect(w.stats.damage).toBe(150);
-  expect(w.stats.rpm).toBeCloseTo(750 * 1.33);
-  expect(w.stats.reloadSec).toBeCloseTo(1.0);
+  expect(w.stats.rpm).toBeCloseTo(732 * 1.33);
+  expect(w.stats.reloadSec).toBeCloseTo(1.4);
 });
 
 test('Packesel: drei Waffen tragen', () => {

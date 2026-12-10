@@ -49,6 +49,8 @@ export interface WeaponStats {
   charge?: number;
   /** Bogen: Abschussgeschwindigkeit in m/s. */
   launch?: number;
+  /** Kopf-Faktor dieser Waffe statt ZONE_FACTOR.kopf (CoD: je Waffe eigener „Crit“-Faktor). */
+  headMul?: number;
   /** Vorbild für Feuerrate, Magazin, Reserve, Nachladen (nur Doku, nie im Spiel anzeigen). */
   model?: string;
 }
@@ -62,15 +64,15 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   pistole: { damage: 80, pellets: 1, rpm: 400, mag: 8, reserve: 80, reloadSec: 1.6, spreadDeg: 1, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, infinite: true, model: 'M1911' },
   revolver: { damage: 130, pellets: 1, rpm: 150, mag: 6, reserve: 84, reloadSec: 2.8, spreadDeg: 0.8, tier: 1, class: 'pistole', mode: 'treffer', automatic: false, pierce: 1, model: 'Python' },
   hornisse: { damage: 85, pellets: 1, rpm: 900, mag: 18, reserve: 144, reloadSec: 1.8, spreadDeg: 3, tier: 1, class: 'pistole', mode: 'treffer', automatic: true, model: 'CZ75 Auto' },
-  smg: { damage: 100, pellets: 1, rpm: 750, mag: 30, reserve: 120, reloadSec: 2.0, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K' },
+  smg: { damage: 100, pellets: 1, rpm: 732, mag: 30, reserve: 120, reloadSec: 2.8, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MP5K / BO6 C9' },
   brummer: { damage: 120, pellets: 1, rpm: 600, mag: 32, reserve: 160, reloadSec: 2.3, spreadDeg: 2.2, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'MPL' },
   funke: { damage: 90, pellets: 1, rpm: 1000, mag: 30, reserve: 150, reloadSec: 2.0, spreadDeg: 2.8, tier: 2, class: 'mp', mode: 'treffer', automatic: true, model: 'Spectre' },
-  sturmgewehr: { damage: 110, pellets: 1, rpm: 600, mag: 30, reserve: 150, reloadSec: 2.4, spreadDeg: 2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: true, model: 'AK-74u / M16' },
+  sturmgewehr: { damage: 59, headMul: 4.65, pellets: 1, rpm: 800, mag: 30, reserve: 150, reloadSec: 2.86, spreadDeg: 2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: true, model: 'BO6 XM4' },
   hammerschlag: { damage: 150, pellets: 1, rpm: 300, mag: 20, reserve: 140, reloadSec: 2.6, spreadDeg: 1.2, tier: 2, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'FAL' },
   feldkarabiner: { damage: 125, pellets: 1, rpm: 220, mag: 10, reserve: 80, reloadSec: 2.2, spreadDeg: 0.6, tier: 1, class: 'gewehr', mode: 'treffer', automatic: false, pierce: 1, model: 'M14' },
-  schrotflinte: { damage: 30, pellets: 8, rpm: 70, mag: 6, reserve: 54, reloadSec: 3.0, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: false, model: 'Stakeout' },
+  schrotflinte: { damage: 30, pellets: 8, rpm: 63, mag: 6, reserve: 54, reloadSec: 3.0, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: false, model: 'Stakeout / BO6 Marine SP' },
   zwilling: { damage: 32, pellets: 10, rpm: 300, mag: 2, reserve: 38, reloadSec: 2.4, spreadDeg: 10, tier: 2, class: 'schrot', mode: 'treffer', automatic: false, model: 'Olympia' },
-  maehdrescher: { damage: 40, pellets: 8, rpm: 300, mag: 12, reserve: 72, reloadSec: 3.2, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12' },
+  maehdrescher: { damage: 40, pellets: 8, rpm: 300, mag: 10, reserve: 70, reloadSec: 3.13, spreadDeg: 8, tier: 3, class: 'schrot', mode: 'treffer', automatic: true, model: 'SPAS-12 / BO6 Maelstrom' },
   kettensaege: { damage: 130, pellets: 1, rpm: 700, mag: 100, reserve: 400, reloadSec: 5.0, spreadDeg: 3.5, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 1, model: 'HK21' },
   sturmglocke: { damage: 150, pellets: 1, rpm: 450, mag: 75, reserve: 300, reloadSec: 4.5, spreadDeg: 3, tier: 3, class: 'lmg', mode: 'treffer', automatic: true, pierce: 2, model: 'RPK' },
   langer_atem: { damage: 400, pellets: 1, rpm: 45, mag: 5, reserve: 50, reloadSec: 3.4, spreadDeg: 0.2, tier: 3, class: 'scharf', mode: 'treffer', automatic: false, pierce: 4, model: 'L96' },
@@ -165,8 +167,9 @@ export function isWonder(id: WeaponId): boolean {
 /** Schadensfaktor je Zone [T, Design 08.12.]. */
 export const ZONE_FACTOR: Record<HitZone, number> = { kopf: 2.5, brust: 1.2, bauch: 1, koerper: 1, arm: 0.6, bein: 0.5 };
 
-export function computeDamage(base: number, hitZone: HitZone, distFactor = 1): number {
-  return Math.round(base * ZONE_FACTOR[hitZone] * distFactor);
+export function computeDamage(base: number, hitZone: HitZone, distFactor = 1, headMul?: number): number {
+  const f = hitZone === 'kopf' && headMul !== undefined ? headMul : ZONE_FACTOR[hitZone];
+  return Math.round(base * f * distFactor);
 }
 
 /** Höher bewertete Zone gewinnt (ein Strahl, der Arm und Kopf desselben Zombies trifft, zählt als Kopf). */
@@ -177,7 +180,7 @@ export function betterZone(a: HitZone, b: HitZone): HitZone {
 /** Kopfschüsse bis Kill (alle Kugeln treffen) – Grundlage der Zielkurve. */
 export function headshotsToKill(id: WeaponId, hp: number): number {
   const st = WEAPONS[id];
-  const perShot = st.mode === 'treffer' ? computeDamage(st.damage, 'kopf') * st.pellets : st.damage;
+  const perShot = st.mode === 'treffer' ? computeDamage(st.damage, 'kopf', 1, st.headMul) * st.pellets : st.damage;
   return Math.ceil(hp / perShot);
 }
 

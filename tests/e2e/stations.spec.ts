@@ -77,7 +77,7 @@ test('Werkstatt: Seltenheit Grün, dann mit Q Munitionsart Brand kaufen', async 
   expect(await prompt(page)).toContain('Munitionsart Brand – 5000');
   await holdE(page);
   const r = await g(page, (game) => { const w = game.local.weapons[game.local.held]; return { rar: w.rarity, typ: w.ammoType, dmg: w.stats.damage, held: w.id, color: game.hud().weaponColor }; });
-  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 125, held: 'smg', color: '#5fd35f' });
+  expect(r).toEqual({ rar: 1, typ: 'brand', dmg: 150, held: 'smg', color: '#5fd35f' });
 });
 
 test('Spezialwaffen-Station: Flammenwerfer 3.000, Q → Nagelpistole 3.500', async ({ page }) => {

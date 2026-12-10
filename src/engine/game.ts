@@ -32,6 +32,7 @@ import { WeaponView, buildWeaponModel, WEAPON_SHAPES } from './weapon-view';
 import { SnapshotInterpolator, resolveHeld, LOCAL_SWITCH_GRACE_SEC, packMods, unpackMods, type NetMsg } from '../logic/net-protocol';
 import { STAMINA } from '../logic/stamina';
 import { recoilKick } from '../logic/recoil';
+import { HANDLING, stepAim, sprintReady } from '../logic/handling';
 
 export const LAVA_DPS = 20;
 export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as const;
@@ -78,6 +79,8 @@ const CHAIN_RANGE = 8;
 const WONDER_BOSS_SHARE = 0.08;
 
 export interface Slot {
+  /** Anlegen 0…1 (BO6-Zielzeit je Waffenklasse). */
+  aimT?: number;
   /** Gedränge-Erkennung: seit wann steckt der Spieler fest, und wo. */
   stuck?: { time: number; x: number; z: number };
   index: number;
@@ -483,6 +486,7 @@ export class Game {
         const ri = s.input as PlayerInput & { hasData?: boolean; pos?: [number, number, number]; yaw?: number; pitch?: number; crouched?: boolean };
         if (ri.hasData && ri.pos && !s.player.dead) s.player.syncRemote(dt, ri.pos[0], ri.pos[1], ri.pos[2], ri.yaw ?? 0, ri.pitch ?? 0, !!ri.crouched);
       } else {
+        this.prepHandling(s, dt);
         s.player.update(dt, this.inputOf(s));
         this.unstick(s, dt);
       }
@@ -550,8 +554,8 @@ export class Game {
       av.visible = !p.dead || !!av.userData.anim; // geriggte Figuren zeigen die Sterbe-Animation
       this.animateAvatar(av, this.slots[i], dt, false);
     }
-    const aiming = this.inputOf(s).isDown('zielen') && !s.player.dead;
-    const targetFov = aiming ? 58 : 75;
+    const aiming = (s.aimT ?? 0) > 0.5;
+    const targetFov = 75 - 17 * (s.aimT ?? 0); // Anlegen nach BO6-Zielzeit
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
       this.camera.updateProjectionMatrix();
@@ -867,6 +871,7 @@ export class Game {
     this.now += dt;
     const s = this.local;
     const inp = this.inputOf(s);
+    this.prepHandling(s, dt);
     s.player.update(dt, inp);
     this.unstick(s, dt);
     this.physics.step(dt);
@@ -893,7 +898,7 @@ export class Game {
       } else {
         const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
         if (inp.pressed('nachladen')) w.startReload(this.now);
-        if (wantFire && w.tryFire(this.now)) {
+        if (wantFire && sprintReady(w.stats.class, s.player.sinceSprint) && w.tryFire(this.now)) {
           this.fireFx(s, w);
           this.emit({ kind: 'schuss', player: s.index, weapon: w.id });
         }
@@ -960,7 +965,7 @@ export class Game {
       return;
     }
     const wantFire = AUTOMATIC[w.id] ? inp.isDown('schiessen') : inp.pressed('schiessen');
-    if (!wantFire) return;
+    if (!wantFire || !sprintReady(w.stats.class, s.player.sinceSprint)) return;
     if (w.tryFire(this.now)) {
       this.shoot(s, w);
     } else if (w.ammo === 0 && !w.reloading && w.reserve > 0) {
@@ -1018,14 +1023,23 @@ export class Game {
   private fireFx(s: Slot, w: WeaponState) {
     if (s.index !== this.localIndex) return;
     this.view.fire();
-    const [up, side] = recoilKick(w.stats.class, s.input.isDown('zielen'), Math.random);
+    const [up, side] = recoilKick(w.stats.class, (s.aimT ?? 0) > 0.5, Math.random);
     s.player.kick(up, side);
+  }
+
+  /** Tempo und Anlegen der gehaltenen Waffe (BO6-Handhabung) vor dem Bewegungsschritt. */
+  private prepHandling(s: Slot, dt: number) {
+    const w = s.weapons[s.held];
+    const h = HANDLING[w ? w.stats.class : 'pistole'];
+    s.player.walkMul = h.walk;
+    s.player.sprintMul = h.sprint;
+    const want = this.inputOf(s).isDown('zielen') && !s.player.dead;
+    s.aimT = stepAim(s.aimT ?? 0, want, h.adsMs, dt);
   }
 
   private shoot(s: Slot, w: WeaponState) {
     const origin = s.player.eye(new THREE.Vector3()) as THREE.Vector3;
-    const aiming = s.input.isDown('zielen');
-    const spread = w.stats.spreadDeg * (aiming ? 0.35 : 1);
+    const spread = w.stats.spreadDeg * (1 - 0.65 * (s.aimT ?? (s.input.isDown('zielen') ? 1 : 0)));
     const hits = new Map<Zombie, { dmg: number; zone: HitZone; part: ZombiePart }>();
     const add = (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => {
       const prev = hits.get(z);
@@ -1036,7 +1050,7 @@ export class Game {
     const dir = this.aimDir(s);
     switch (st.mode) {
       case 'treffer':
-        for (const d of spreadDirections(dir, spread, st.pellets, Math.random)) this.traceShot(s, origin, d, st.damage, st.pierce ?? 0, add, st.class);
+        for (const d of spreadDirections(dir, spread, st.pellets, Math.random)) this.traceShot(s, origin, d, st.damage, st.pierce ?? 0, add, st.class, st.headMul);
         break;
       case 'explosiv': {
         const at = this.impactPoint(origin, spreadDirections(dir, spread, 1, Math.random)[0]);
@@ -1251,7 +1265,7 @@ export class Game {
    * Je Zombie zählt die beste Zone entlang des Strahls (Arm vor dem Gesicht → Kopf; F1).
    * Der Rumpf wird nach Trefferhöhe in Brust (obere Hälfte) und Bauch geteilt.
    */
-  private traceShot(s: Slot, origin: THREE.Vector3, d: Vec3, damage: number, pierce: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void, cls?: WeaponClass) {
+  private traceShot(s: Slot, origin: THREE.Vector3, d: Vec3, damage: number, pierce: number, add: (z: Zombie, dmg: number, zone: HitZone, part: ZombiePart) => void, cls?: WeaponClass, headMul?: number) {
     this.raycaster.set(origin, new THREE.Vector3(d.x, d.y, d.z));
     this.raycaster.far = 120;
     const found: { z: Zombie; zone: HitZone; part: ZombiePart; dist: number }[] = [];
@@ -1272,7 +1286,7 @@ export class Game {
       found.push({ z, zone, part: ud.part!, dist: hit.distance });
       firstPoint ??= hit.point.clone();
     }
-    for (const f of found) add(f.z, computeDamage(damage, f.zone, cls ? falloffFactor(cls, f.dist) : 1), f.zone, f.part);
+    for (const f of found) add(f.z, computeDamage(damage, f.zone, cls ? falloffFactor(cls, f.dist) : 1, headMul), f.zone, f.part);
     if (firstPoint && s.index === this.localIndex) this.bloodBehind(firstPoint, d);
   }
 
