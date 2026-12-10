@@ -401,6 +401,7 @@ export class Game {
 
   /** Ein Spiel-Frame (nur Host bzw. Einzelspieler). */
   update(dt: number) {
+    this.shopCache.clear();
     if (this.gameOver) { this.updateView(dt); return; }
     if (this.role === 'gast') { this.updateGuest(dt); return; }
     this.now += dt;
@@ -798,17 +799,24 @@ export class Game {
   }
 
   /** Waffenmodell über der Kiste zeigen. */
+  /**
+   * Waffenmodell über der Kiste zeigen. Modelle werden je Spieler einmal gebaut und danach nur
+   * ein-/ausgeblendet (beim Drehen wechselt das Bild alle 0,15 s – kein Neubau, keine GC-Spitzen).
+   */
   private setBoxWeapon(i: number, id: WeaponId) {
     if (this.boxShown[i] === id) return;
     this.boxShown[i] = id;
-    for (const c of [...this.boxWeaponMeshes[i].children]) {
-      c.removeFromParent();
-      c.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); });
+    const cache = this.boxModels[i];
+    let model = cache.get(id);
+    if (!model) {
+      model = buildWeaponModel(id);
+      model.position.z = WEAPON_SHAPES[id].len / 2; // mittig über der Kiste
+      cache.set(id, model);
+      this.boxWeaponMeshes[i].add(model);
     }
-    const model = buildWeaponModel(id);
-    model.position.z = WEAPON_SHAPES[id].len / 2; // mittig über der Kiste
-    this.boxWeaponMeshes[i].add(model);
+    for (const m of cache.values()) m.visible = m === model;
   }
+  private readonly boxModels: Map<WeaponId, THREE.Object3D>[] = [new Map(), new Map()];
 
   /** Waffe in die Hand geben (wie aus der Kiste genommen). */
   giveWeapon(slot: number, id: WeaponId) {
@@ -1367,6 +1375,16 @@ export class Game {
 
   /** Kaufstelle in Reichweite: Wandkauf oder Munitionskiste (Paket 2A). */
   private shopTarget(s: Slot): ShopTarget | null {
+    const cached = this.shopCache.get(s.index);
+    if (cached !== undefined) return cached;
+    const t = this.findShopTarget(s);
+    this.shopCache.set(s.index, t);
+    return t;
+  }
+  /** Kaufziel je Spieler, gilt für ein Bild (wird in update/updateGuest geleert). */
+  private readonly shopCache = new Map<number, ShopTarget | null>();
+
+  private findShopTarget(s: Slot): ShopTarget | null {
     const p = s.player.position;
     const key = keyLabel('benutzen', s.input.device, this.bindingsOf(s));
     let best: ShopTarget | null = null;
@@ -1404,6 +1422,7 @@ export class Game {
     if (this.nearBox(p)) {
       const b = this.boxStates[s.index];
       if (this.boxMoving) return 'Die Kiste zieht um …';
+      if (b.phase === 'dreht') return 'Die Kiste dreht …';
       if (b.phase === 'bereit') return `${key} Waffenkiste – ${this.box.cost}`;
       if (b.phase === 'angebot' && b.weapon) return `${key} ${WEAPON_NAMES[b.weapon]} nehmen`;
     }
@@ -1434,6 +1453,7 @@ export class Game {
 
   /** Kauf an einer Kaufstelle ausführen (nur Host/Einzelspieler). */
   private buyAt(s: Slot, t: ShopTarget) {
+    this.shopCache.delete(s.index);
     if (t.wall) {
       const act = wallAction(t.wall, s.weapons, s.butcher);
       if (act.action === 'nichts' || !s.wallet.trySpend(act.cost)) return;
@@ -1463,7 +1483,8 @@ export class Game {
     const p = s.player.position;
     const input = this.inputOf(s);
     // Waffenkiste: jeder Spieler hat seine eigene Ziehung (Koop gleichzeitig möglich)
-    if (this.nearBox(p) && input.pressed('benutzen') && !this.boxMoving) {
+    if (this.nearBox(p) && (this.boxMoving || this.boxStates[s.index].phase === 'dreht')) return; // nichts dahinter auslösen
+    if (this.nearBox(p) && input.pressed('benutzen')) {
       const b = this.boxStates[s.index];
       if (b.phase === 'bereit' && s.wallet.trySpend(this.box.cost)) {
         b.phase = 'dreht'; b.timer = BOX_SPIN_SEC; b.owner = s.index; b.weapon = null;
