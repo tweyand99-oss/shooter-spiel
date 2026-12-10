@@ -17,6 +17,7 @@ export class Hud {
   private readonly holdFill: HTMLElement;
   private readonly promptText: HTMLSpanElement;
   private readonly downEl: HTMLDivElement;
+  private readonly perksEl: HTMLDivElement;
   private readonly requestEl: HTMLDivElement;
   private readonly promptEl: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
@@ -59,7 +60,8 @@ export class Hud {
     vestBar.appendChild(this.vestFill);
     this.vestRow.append(this.vestTier, vestBar);
     this.vestRow.hidden = true;
-    status.append(this.pointsEl, this.healthBar, this.vestRow);
+    this.perksEl = el('div', 'hud-perks');
+    status.append(this.perksEl, this.pointsEl, this.healthBar, this.vestRow);
     left.append(this.roundEl, status);
     this.matesEl = el('div', 'hud-mitspieler');
     this.promptEl = el('div', 'hud-hinweis');
@@ -141,6 +143,8 @@ export class Hud {
 
     const own = String(s.points[localIndex] ?? 0);
     if (this.changed('pts', own)) this.pointsEl.textContent = own;
+    const perks = s.perks.map((p) => `<i title="${p.name}" style="background:${p.color}">${p.icon}</i>`).join('');
+    if (this.changed('perks', perks)) this.perksEl.innerHTML = perks;
     const hp = Math.max(0, Math.min(1, s.health / s.maxHealth));
     const hpW = `${(hp * 100).toFixed(0)}%`;
     if (this.changed('hp', hpW)) {

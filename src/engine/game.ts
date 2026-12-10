@@ -9,6 +9,7 @@ import { MysteryBox, BOX_SPIN_SEC, BOX_TAKE_SEC, takeWeapon } from '../logic/mys
 import { HoldBuy, BUTCHER_KNIFE, WALL_PRICES, ammoBoxFill, ammoBoxPrice, needsAmmo, wallAction, stationAction, workshopOffers, type WallItem } from '../logic/shop';
 import { STATION_WEAPONS, PRESS_WORK_SEC, PRESS_PICKUP_SEC, pressCost, upgradedName, rollRarity, tryProc, AMMO_TYPES, AMMO_EFFECT, RARITY_NAMES, RARITY_COLORS, AMMO_TYPE_NAMES, type AmmoType } from '../logic/arsenal';
 import { Vest, VEST_TIERS, vestAction } from '../logic/vest';
+import { PERKS, PERK_EFFECT, perkAction, perkBuffs, packPerks, unpackPerks, type PerkId } from '../logic/perks';
 import { DownState, DOWN, LIFE_STATES, MoneyRequests, allDown, downPenalty, respawnWeapons } from '../logic/down';
 import { buildShopView, wallItemName } from './shop-view';
 import type { Vec3 } from '../logic/vec3';
@@ -95,6 +96,9 @@ export interface Slot {
   down: DownState;
   /** Pistole am Boden (die eigene Wachhund P8 oder eine geliehene). */
   downPistol: WeaponState | null;
+  /** Paket 4: getrunkene Seren; allein gekaufte Wiederkehr-Seren (höchstens 3). */
+  perks: Set<PerkId>;
+  soloRevivesBought: number;
   connected: boolean;
   /** Koop-Host: Figur des Gastes, Lage kommt vom Netz. */
   remote: boolean;
@@ -147,6 +151,8 @@ export interface HudState {
   out?: boolean;
   /** Offene Geld-Anfrage an mich (Text). */
   request?: string;
+  /** Paket 4: Perk-Symbole über der Lebensleiste. */
+  perks: { icon: string; color: string; name: string }[];
   /** Höchstes Leben (für die Lebensleiste). */
   maxHealth: number;
   /** Weste: Stufe 1–3 und Füllstand 0–1 (Paket 2B; fehlt = keine Weste). */
@@ -352,7 +358,7 @@ export class Game {
     const player = new Player(this.physics, start);
     player.yaw = index === 0 ? Math.PI / 2 : -Math.PI / 2;
     const slot: Slot = {
-      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, down: this.newDownState(), downPistol: null, connected: true,
+      index, player, input, wallet: new Wallet(), weapons: [new WeaponState('pistole')], held: 0, meleeCooldown: 0, butcher: false, hold: new HoldBuy(), stationSel: 0, press: { phase: 'leer', timer: 0, weapon: null }, down: this.newDownState(), downPistol: null, perks: new Set(), soloRevivesBought: 0, connected: true,
       remote: this.role === 'host' && index !== this.localIndex,
     };
     this.slots[index] = slot;
@@ -581,7 +587,8 @@ export class Game {
       down: s.down.state === 'amBoden' ? { bleed: s.down.bleedLeft, revive: s.down.revive, self: s.down.selfLeft } : undefined,
       out: s.down.state === 'tot',
       request: this.requestText(s),
-      maxHealth: 100,
+      maxHealth: s.player.maxHealth,
+      perks: [...s.perks].map((p) => ({ icon: PERKS[p].icon, color: PERKS[p].color, name: PERKS[p].name })),
       mates: this.mates(),
       device: s.input.device,
       gameOver: this.gameOver,
@@ -650,6 +657,7 @@ export class Game {
           p: [s.player.position.x, s.player.position.y, s.player.position.z] as [number, number, number],
           yaw: s.player.yaw, pitch: s.player.pitch, hp: s.player.health, crouched: s.player.crouched || s.player.downed,
           life: LIFE_STATES.indexOf(s.down.state), bleed: s.down.bleedLeft, revive: s.down.revive * 100,
+          perks: packPerks(s.perks),
           weapons: s.weapons.map((x) => x.id), held: s.held, ammo: w.ammo, reserve: w.reserve,
           mods: s.weapons.map((x) => packMods(x.upgrade, x.rarity, x.inPress)),
           ammoTypes: s.weapons.map((x) => (x.ammoType ? AMMO_TYPES.indexOf(x.ammoType) + 1 : 0)),
@@ -731,6 +739,10 @@ export class Game {
         const at = me.ammoTypes?.[i] ?? 0;
         x.ammoType = at > 0 ? AMMO_TYPES[at - 1] : null;
       });
+      // Perks (Paket 4): Tempo, höchstes Leben, Waffen-Buffs auch beim Gast für Bewegung und Anzeige
+      const perkMask = me.perks ?? 0;
+      if (perkMask !== packPerks(ls.perks)) ls.perks = unpackPerks(perkMask);
+      this.applyPerks(ls); // billig: setBuffs ändert nur bei neuen Werten
       const tier = me.vest ?? 0;
       if (tier === 0) ls.player.vest = null;
       else {
@@ -965,9 +977,10 @@ export class Game {
   giveWeapon(slot: number, id: WeaponId, rarity = 0) {
     const s = this.slots[slot];
     if (!s) return;
-    const next = takeWeapon(s.weapons.map((w) => w.id), s.held, id);
+    const next = takeWeapon(s.weapons.map((w) => w.id), s.held, id, perkBuffs(s.perks).maxCarried);
     s.weapons = next.carried.map((wid) => s.weapons.find((w) => w.id === wid) ?? new WeaponState(wid, 0, wid === id ? rarity : 0));
     s.held = next.held;
+    this.applyPerks(s);
     if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
   }
 
@@ -1041,8 +1054,10 @@ export class Game {
     let any = false, head = false, killed = false;
     let procDone = false;
     for (const [z, h] of hits) {
+      // Kopfjäger: Kopfschaden +25 % (Paket 4)
+      const raw = h.zone === 'kopf' && s.perks.has('kopfjaeger') ? h.dmg * PERK_EFFECT.headBonus : h.dmg;
       // Wunderwaffen töten den Boss nie auf einen Schlag
-      const dmg = z.kind === 'boss' && isWonder(w.id) ? Math.min(h.dmg, z.maxHp * WONDER_BOSS_SHARE) : h.dmg;
+      const dmg = z.kind === 'boss' && isWonder(w.id) ? Math.min(raw, z.maxHp * WONDER_BOSS_SHARE) : raw;
       const res = this.zombies.hit(z, h.zone, dmg, s.index, h.part);
       if (res === 'lebt') s.wallet.earn('treffer');
       any = true;
@@ -1055,6 +1070,12 @@ export class Game {
         w.lastProc = this.now;
         procDone = true;
         this.ammoProc(s, w, w.ammoType, z, Math.max(1, h.dmg));
+      }
+      // Elementarschuss: Treffer lösen mit 5 % eine zufällige Munitionsart aus (gleiche Abklingzeit)
+      if (!procDone && s.perks.has('elementarschuss') && tryProc(Math.random, this.now, w.lastProc, PERK_EFFECT.elementalChance)) {
+        w.lastProc = this.now;
+        procDone = true;
+        this.ammoProc(s, w, AMMO_TYPES[Math.floor(Math.random() * AMMO_TYPES.length)], z, Math.max(1, h.dmg));
       }
     }
     if (any) {
@@ -1384,7 +1405,10 @@ export class Game {
     if (!s.remote) s.player.push(dir.x, dir.z, MELEE.lunge);
     if (!best) return;
     this.meleeKill = true;
-    const res = this.zombies.hit(best, 'koerper', s.butcher ? BUTCHER_KNIFE.damage : MELEE.damage, s.index);
+    const fist = s.perks.has('faustschlag');
+    const meleeDmg = (s.butcher ? BUTCHER_KNIFE.damage : MELEE.damage) * (fist ? PERK_EFFECT.meleeFactor : 1);
+    const res = this.zombies.hit(best, 'koerper', meleeDmg, s.index);
+    if (fist && res === 'lebt') this.zombies.shove(best, dir.x, dir.z, PERK_EFFECT.shove); // Faustschlag schleudert weg
     this.meleeKill = false;
     if (res === 'lebt') s.wallet.earn('treffer');
     // Treffer-Ereignis: Ton beim Schläger, Marker beim Gast (über die Koop-Weitergabe)
@@ -1401,7 +1425,8 @@ export class Game {
       const h = z.headPos();
       const d = Math.hypot(h.x - eye.x, h.z - eye.z);
       if (d > 30) continue;
-      targets.push({ x: h.x - eye.x, y: h.y - 0.35 - eye.y, z: h.z - eye.z }); // Brust
+      // Brust, mit Kopfjäger der Kopf (Paket 4)
+      targets.push({ x: h.x - eye.x, y: h.y - (s.perks.has('kopfjaeger') ? 0 : 0.35) - eye.y, z: h.z - eye.z });
     }
     if (targets.length === 0) return;
     // Blickrichtung, nicht die Schulter-Schussrichtung (sonst dreht sich die Kamera selbst weg)
@@ -1532,6 +1557,20 @@ export class Game {
   }
   private readonly reviveIcons = new Map<number, THREE.Sprite>();
 
+  /** Allein im Spiel (Einzelspieler oder Koop ohne Mitspieler)? */
+  private get isSolo(): boolean {
+    return this.slots.filter((o) => o?.connected).length <= 1;
+  }
+
+  /** Perk-Wirkungen auf Spieler und alle Waffen übertragen (nach Kauf, Waffenwechsel, Zubodengehen). */
+  applyPerks(s: Slot) {
+    const b = perkBuffs(s.perks);
+    for (const w of [...s.weapons, ...(s.downPistol ? [s.downPistol] : [])]) w.setBuffs({ damage: b.damage, rpm: b.rpm, reload: b.reload });
+    s.player.maxHealth = b.maxHealth;
+    if (s.player.health > b.maxHealth) s.player.health = b.maxHealth;
+    s.player.speedMul = b.speed;
+  }
+
   /** Neuer Zustand; allein gibt es einmal pro Spiel kostenloses Selbst-Aufstehen [T]. */
   private newDownState(): DownState {
     const d = new DownState();
@@ -1550,9 +1589,16 @@ export class Game {
     s.wallet.points -= lost;
     s.down.goDown(solo);
     s.hold = new HoldBuy();
+    // alle Perks weg [CoD; T], mit Packesel auch die dritte Waffe
+    s.perks.clear();
+    if (s.weapons.length > 2) {
+      s.weapons = s.weapons.slice(0, 2);
+      s.held = Math.min(s.held, 1);
+    }
     s.weapons.forEach((w) => w.cancelReload());
     // eigene Wachhund P8 ziehen, sonst eine geliehene
     s.downPistol = s.weapons.find((w) => w.id === 'pistole') ?? new WeaponState('pistole');
+    this.applyPerks(s);
     if (s.index === this.localIndex) this.view.setWeapon('pistole');
     this.emit({ kind: 'amBoden', player: s.index, lost });
   }
@@ -1570,9 +1616,9 @@ export class Game {
         && Math.hypot(h.player.position.x - s.player.position.x, h.player.position.z - s.player.position.z) <= DOWN.reviveRange
         && this.inputOf(h).isDown('benutzen'));
       if (helper) this.reviving.set(helper.index, s.index);
-      const res = s.down.tick(dt, !!helper, DOWN.reviveSec);
+      const res = s.down.tick(dt, !!helper, helper?.perks.has('wiederkehr') ? PERK_EFFECT.reviveSec : DOWN.reviveSec);
       if (res === 'wiederbelebt' || res === 'selbst') {
-        s.player.revive(DOWN.reviveHealth);
+        s.player.revive(Math.min(DOWN.reviveHealth, s.player.maxHealth));
         s.downPistol = null;
         if (s.index === this.localIndex) this.view.setWeapon(s.weapons[s.held].id);
         this.emit({ kind: 'wiederbelebt', player: s.index, by: helper ? helper.index : s.index });
@@ -1593,7 +1639,8 @@ export class Game {
     s.press = { phase: 'leer', timer: 0, weapon: null };
     s.down.standUp();
     s.downPistol = null;
-    s.player.revive(100);
+    this.applyPerks(s);
+    s.player.revive(s.player.maxHealth);
     s.player.teleport(start.x, start.y, start.z);
     if (s.index === this.localIndex) this.view.setWeapon(s.weapons[0].id);
   }
@@ -1851,6 +1898,14 @@ export class Game {
   private stationTarget(s: Slot, kind: string, i: number, key: string): ShopTarget | null {
     const next = keyLabel('waffeWechseln', s.input.device, this.bindingsOf(s));
     const blaetter = ` · ${next} nächste`;
+    if (kind.startsWith('perk_')) {
+      const id = kind.slice(5) as PerkId;
+      const info = PERKS[id];
+      if (!info) return null;
+      const act = perkAction(id, s.perks, this.isSolo, s.soloRevivesBought);
+      if (act.action === 'nichts') return act.reason === 'weg' ? null : { key: `perk${i}`, text: `${info.name}: getrunken`, cost: null, station: kind };
+      return { key: `perk${i}`, text: `${key} halten: ${info.name} (${info.text}) – ${act.cost}`, cost: act.cost, station: kind };
+    }
     switch (kind) {
       case 'spezial': {
         const item = STATION_WEAPONS[s.stationSel % STATION_WEAPONS.length];
@@ -1976,6 +2031,22 @@ export class Game {
 
   /** Kauf an einer Station (nur Host/Einzelspieler). */
   private buyAtStation(s: Slot, kind: string) {
+    if (kind.startsWith('perk_')) {
+      const id = kind.slice(5) as PerkId;
+      const act = perkAction(id, s.perks, this.isSolo, s.soloRevivesBought);
+      if (act.action === 'nichts' || !s.wallet.trySpend(act.cost)) return;
+      s.perks.add(id);
+      if (id === 'wiederkehr' && this.isSolo) {
+        s.soloRevivesBought++;
+        s.down.selfRevives++;
+        // allein nach dem dritten Kauf verschwindet der Automat [CoD]
+        if (s.soloRevivesBought >= PERK_EFFECT.soloRevives) this.sceneRef.traverse((o) => { if (o.name.startsWith('deko_station_perk_wiederkehr')) o.visible = false; });
+      }
+      if (id === 'stahlhaut') s.player.health = PERK_EFFECT.maxHealth; // sofort voll
+      this.applyPerks(s);
+      this.emit({ kind: 'kauf', player: s.index, what: `perk:${id}` });
+      return;
+    }
     switch (kind) {
       case 'spezial': {
         const item = STATION_WEAPONS[s.stationSel % STATION_WEAPONS.length];

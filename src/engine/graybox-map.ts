@@ -163,6 +163,16 @@ export function buildGrayboxMap(): THREE.Group {
   marker('station_spezial', -3.5, 0, -8.6, Math.PI); // Haus links, an der Front innen
   marker('station_werkstatt', 0, 0, -17.4, 0); // Haus links, hinten zwischen den Fenstern
   marker('station_presse', 0, 0, 17.2, Math.PI); // Haus rechts, hinten
+  // Serum-Automaten (Paket 4, verteilt wie bei CoD): Wiederkehr und Stahlhaut am Start, der Rest weiter weg
+  marker('station_perk_wiederkehr', -10, 0, -7.4, 0);
+  marker('station_perk_stahlhaut', 10, 0, 7.4, Math.PI);
+  marker('station_perk_ausdauer', -15, 0, 7.4, Math.PI);
+  marker('station_perk_faustschlag', 16, 0, -7.4, 0);
+  marker('station_perk_flinkhand', -5.5, 0, -16.5, Math.PI / 2); // Haus links
+  marker('station_perk_doppelschlag', 5.5, 0, -16.8, -Math.PI / 2); // Haus links
+  marker('station_perk_packesel', -5.5, 0, 16.5, Math.PI / 2); // Haus rechts
+  marker('station_perk_kopfjaeger', -5.5, 0, 9.5, Math.PI / 2); // Haus rechts
+  marker('station_perk_elementarschuss', 5.5, 0, 16.8, -Math.PI / 2); // Haus rechts
 
   return root;
 }

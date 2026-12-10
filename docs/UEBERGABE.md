@@ -4,6 +4,22 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 10.12.2026 (vormittags, 2) – Claude
+
+**Erledigt (Paket 4 „Perks / Serum-Automaten“):** Timos Antworten 10.12.: Automaten verteilt wie bei CoD; Aufpreis zählt nur die Perks, die man gerade hat (nach dem Zubodengehen wieder Grundpreis); Doppelschlag Schaden ×1,5 statt ×2.
+
+- Logik `src/logic/perks.ts` (9 Perks, Preise, Wirkungen, `perkAction`, Bitfeld fürs Netz) mit Tests. `WeaponState.setBuffs` (Schaden, Feuerrate, Nachladen), `takeWeapon(..., max)` für Packesel.
+- Wirkungen: Stahlhaut 250 Leben (Regeneration skaliert mit), Flinkhand Nachladen ×0,5, Doppelschlag Feuerrate ×1,33 und Schaden ×1,5, Wiederkehr (allein: +1 Selbst-Aufstehen je Kauf, nach 3 Käufen ist der Automat weg; Koop: Wiederbeleben in 1,5 s), Ausdauer Tempo ×1,07 (es gibt keine Sprint-Ausdauer im Spiel, daher nur das Tempo), Packesel dritte Waffe, Kopfjäger Kopfschaden ×1,25 und Controller-Zielhilfe zum Kopf, Elementarschuss 5 % zufällige Munitionsart, Faustschlag Nahkampf ×3 und wegschleudern (2,5 m auf dem Navmesh).
+- Graybox: Wiederkehr, Stahlhaut, Ausdauer, Faustschlag an der Straße; Flinkhand, Doppelschlag im linken Haus; Packesel, Kopfjäger, Elementarschuss im rechten Haus (Marker `station_perk_<id>`).
+- Zu Boden: alle Perks weg, mit Packesel auch die dritte Waffe. HUD: Perk-Symbole über den Punkten.
+- Netz: Schnappschuss mit drei Waffen und Perk-Bitfeld; der Gast wendet Perks lokal an (Tempo, höchstes Leben, Anzeige).
+
+**Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
+
+**Nächster Schritt:** Paket 5 Meshy-Figur (braucht die Datei `119879_png_Meshy_7.glb` von Timo), Paket 6 Gangsta-Girl, Zombie-Geräusche.
+
+---
+
 ## 10.12.2026 (vormittags) – Claude
 
 **Erledigt (Paket 3 „Koop und Tod“):** Timos Antworten 10.12.: Zubodengehen kostet 5 % der Punkte; Schlachtermesser geht beim Ausbluten verloren; Geld teilen als **Anfrage** – reichen beim Kauf die Punkte nicht, fragt man mit G (Controller RB) den Mitspieler, der mit G genau den Fehlbetrag gibt (statt „500 je Druck“ aus dem Design).

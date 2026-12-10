@@ -6,8 +6,8 @@ const input: NetMsg = { t: 'input', seq: 77, move: [0.5, -1], look: [1.25, -0.5]
 const snap: NetMsg = {
   t: 'snap', tick: 1234, round: 7, roundPause: false, gameOver: false,
   players: [
-    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg'], held: 0, ammo: 7, reserve: Infinity, mods: [0, packMods(3, 4, true)], ammoTypes: [0, 3], vest: 2, vestDur: 150, life: 1, bleed: 32, revive: 40 },
-    { p: [-2, 0.5, 4], yaw: 3, pitch: 0, hp: 100, crouched: true, weapons: ['lavawerfer', 'blitzspule'], held: 0, ammo: 6, reserve: 30, mods: [0, 0], ammoTypes: [0, 0], vest: 0, vestDur: 0, life: 0, bleed: 0, revive: 0 },
+    { p: [1, 0, 2], yaw: 0.5, pitch: -0.25, hp: 87.5, crouched: false, weapons: ['pistole', 'smg', 'zwilling'], held: 0, ammo: 7, reserve: Infinity, mods: [0, packMods(3, 4, true), 0], ammoTypes: [0, 3, 0], vest: 2, vestDur: 150, life: 1, bleed: 32, revive: 40, perks: 0b100100001 },
+    { p: [-2, 0.5, 4], yaw: 3, pitch: 0, hp: 100, crouched: true, weapons: ['lavawerfer', 'blitzspule'], held: 0, ammo: 6, reserve: 30, mods: [0, 0], ammoTypes: [0, 0], vest: 0, vestDur: 0, life: 0, bleed: 0, revive: 0, perks: 0 },
   ],
   zombies: [{ id: 3, p: [10.5, 0, -2], s: 4, hp: 150, k: 4, a: 3 }, { id: 9, p: [-1, 0, 0.25], s: 1, hp: 32.5, k: 7, a: 0 }],
   points: [1450, 990],

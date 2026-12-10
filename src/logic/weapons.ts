@@ -188,6 +188,8 @@ export class WeaponState {
   readonly base: WeaponStats;
   private _upgrade = 0;
   private _rarity = 0;
+  /** Perks (Paket 4): Doppelschlag, Flinkhand. */
+  private buffs = { damage: 1, rpm: 1, reload: 1 };
   private cached: WeaponStats;
   /** Munitionsart aus der Waffen-Werkstatt (Paket 2B). */
   ammoType: AmmoType | null = null;
@@ -220,16 +222,24 @@ export class WeaponState {
   get rarity(): number { return this._rarity; }
   set rarity(v: number) { this._rarity = v; this.cached = this.compute(); }
 
+  /** Perk-Wirkungen setzen (Schaden, Feuerrate, Nachladezeit als Faktoren). */
+  setBuffs(b: { damage: number; rpm: number; reload: number }): void {
+    if (b.damage === this.buffs.damage && b.rpm === this.buffs.rpm && b.reload === this.buffs.reload) return;
+    this.buffs = { ...b };
+    this.cached = this.compute();
+  }
+
   private compute(): WeaponStats {
     const m = upgradeMods(this._upgrade);
     const b = this.base;
+    const f = this.buffs ?? { damage: 1, rpm: 1, reload: 1 };
     return {
       ...b,
-      damage: Math.round(b.damage * m.damage * RARITY_DAMAGE[this._rarity]),
+      damage: Math.round(b.damage * m.damage * RARITY_DAMAGE[this._rarity] * f.damage),
       mag: Math.ceil(b.mag * m.mag),
       reserve: Math.ceil(b.reserve * m.reserve),
-      reloadSec: b.reloadSec * m.reload,
-      rpm: b.rpm * m.rpm,
+      reloadSec: b.reloadSec * m.reload * f.reload,
+      rpm: b.rpm * m.rpm * f.rpm,
     };
   }
 

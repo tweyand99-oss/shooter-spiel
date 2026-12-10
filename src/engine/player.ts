@@ -44,6 +44,10 @@ export class Player {
   downed = false;
   /** Darf zu Boden gehen (sonst stirbt die Figur sofort). Setzt das Spiel. */
   canGoDown = true;
+  /** Höchstes Leben (Perk Stahlhaut 250, Paket 4). */
+  maxHealth: number = MOVE.maxHealth;
+  /** Tempo-Faktor aus Perks (Ausdauer). */
+  speedMul = 1;
   crouched = false;
   sliding = false;
   grounded = false;
@@ -77,7 +81,7 @@ export class Player {
   get dead(): boolean { return this.health <= 0 && !this.downed; }
 
   /** Wieder aufstehen (Wiederbeleben, Selbst-Aufstehen, neue Runde). */
-  revive(hp: number = MOVE.maxHealth): void {
+  revive(hp: number = this.maxHealth): void {
     this.downed = false;
     this.health = hp;
     this.lastDamageAt = this.clock;
@@ -144,10 +148,10 @@ export class Player {
       this.vel.z = this.slideDir.z * speed;
       if (this.slideLeft <= 0) this.sliding = false; // bleibt danach geduckt
     } else {
-      let speed: number = this.downed ? MOVE.walk * DOWN.crawlFactor : (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1);
+      let speed: number = this.downed ? MOVE.walk * DOWN.crawlFactor : (this.crouched ? MOVE.crouch : sprinting ? MOVE.sprint : MOVE.walk) * (this.vest?.speed ?? 1) * this.speedMul;
       // In der Luft (und im Absprung-Bild) bleibt der Schwung erhalten, aber nie über Sprinttempo.
       const air = !this.grounded || jumpedNow;
-      if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint));
+      if (air && wl > 0.1) speed = Math.max(speed, Math.min(Math.hypot(this.vel.x, this.vel.z), MOVE.sprint * this.speedMul));
       const tx = wx * speed, tz = wz * speed;
       const accel = (air ? MOVE.airAccel : MOVE.groundAccel) * dt;
       const dx = tx - this.vel.x, dz = tz - this.vel.z;
@@ -204,8 +208,8 @@ export class Player {
   }
 
   private regen(dt: number) {
-    if (this.health < MOVE.maxHealth && this.clock - this.lastDamageAt >= MOVE.regenDelaySec) {
-      this.health = Math.min(MOVE.maxHealth, this.health + MOVE.regenPerSec * dt);
+    if (this.health < this.maxHealth && this.clock - this.lastDamageAt >= MOVE.regenDelaySec) {
+      this.health = Math.min(this.maxHealth, this.health + MOVE.regenPerSec * dt * (this.maxHealth / MOVE.maxHealth));
     }
   }
 

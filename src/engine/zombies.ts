@@ -191,6 +191,16 @@ export class ZombieSystem {
     this.applySpeed(z);
   }
 
+  /** Faustschlag (Perk, Paket 4): Zombie ein Stück wegschleudern (auf dem Navmesh) und kurz taumeln lassen. */
+  shove(z: Zombie, dx: number, dz: number, dist: number) {
+    if (z.state === 'tot' || z.kind === 'boss') return;
+    const l = Math.hypot(dx, dz) || 1;
+    const to = { x: z.position.x + (dx / l) * dist, y: z.position.y, z: z.position.z + (dz / l) * dist };
+    if (z.agent) z.agent.teleport(to);
+    else z.mesh.position.set(to.x, to.y, to.z);
+    this.slow(z, 0.2, 0.8);
+  }
+
   /** Verwirrung (Munitionsart, Paket 2B): `sec` Sekunden lang greift der Zombie andere Zombies an. */
   confuse(z: Zombie, sec: number, byPlayer: number) {
     if (z.state === 'tot' || z.kind === 'boss') return;
