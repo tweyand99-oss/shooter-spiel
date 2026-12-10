@@ -34,6 +34,9 @@ export const MELEE = { range: 1.6, damage: 150, cooldownSec: 0.7, lunge: 5 } as 
 /** Feuerregen: so lange brennen die Zombies, bis sie umfallen (nach der fallenden Glut). */
 const FIRE_RAIN_BURN_SEC = 0.9;
 const TMP_LOCAL = new THREE.Vector3();
+/** Granaten-Bogen: Schwerkraft und längste Flugzeit. */
+const ARC_GRAVITY = 9.81;
+const ARC_MAX_SEC = 3;
 const INTERACT_RANGE = 1.9;
 
 export type GameEvent =
@@ -1054,15 +1057,16 @@ export class Game {
    * Liefert Einschlag, Flugzeit, den Punkt kurz davor (für die Sichtlinie) und die Bahnpunkte (Effekt).
    */
   private arcFlight(origin: THREE.Vector3, dir: THREE.Vector3, speed: number) {
-    const step = 1 / 30;
+    // 1/15 s je Abschnitt und höchstens 3 s Flug: im schlimmsten Fall 45 Strahlen – nur beim Abschuss, nicht je Bild
+    const step = 1 / 15;
     const pos = origin.clone();
     const vel = dir.clone().multiplyScalar(speed);
     const points = [pos.x, pos.y, pos.z];
     const targets = this.rayTargets();
     let before = pos.clone();
-    for (let t = step; t <= 4; t += step) {
+    for (let t = step; t <= ARC_MAX_SEC; t += step) {
       const next = pos.clone().addScaledVector(vel, step);
-      vel.y -= 9.81 * step;
+      vel.y -= ARC_GRAVITY * step;
       const seg = next.clone().sub(pos);
       const len = seg.length();
       this.raycaster.set(pos, seg.normalize());
@@ -1075,10 +1079,10 @@ export class Game {
       }
       before = pos.clone();
       pos.copy(next);
-      if (Math.round(t / step) % 3 === 0) points.push(pos.x, pos.y, pos.z);
+      if (Math.round(t / step) % 2 === 0) points.push(pos.x, pos.y, pos.z);
     }
     points.push(pos.x, pos.y, pos.z);
-    return { at: pos, time: 4, before, points };
+    return { at: pos, time: ARC_MAX_SEC, before, points };
   }
 
   /** Verzögerte Explosionen (Sprengbolzen, Granaten) und aufgeladene Schienen-Schüsse (Host/Einzelspieler). */
