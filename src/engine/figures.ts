@@ -10,6 +10,7 @@ export interface FigureInfo { id: string; name: string; file?: string; rig?: str
 export const FIGURES: FigureInfo[] = [
   { id: 'standard', name: 'Standard', stehend: true },
   { id: 'nyxpaw', name: 'Nyxpaw', file: 'nyxpaw-the-midnight-cat-burglar.glb', rig: 'nyxpaw-rig.glb', stehend: true, credit: 'Atahan3D' },
+  { id: 'mira', name: 'Mira', file: 'meshy-rig.glb', rig: 'meshy-rig.glb', stehend: true, credit: 'Timo Weyand (Meshy)' },
   { id: 'ofelia', name: 'Ofelia', file: 'ofelia.glb', rig: 'ofelia-rig.glb', stehend: true, credit: 'Zizian1987' },
   { id: 'skimaske', name: 'Skimaske', file: 'sexy-gangsta-girl-2.glb', stehend: true, credit: 'EXOTIKA' },
   { id: 'vaelshira', name: 'Vaelshira', file: 'vaelshira-the-crimson-shadowblade.glb', stehend: false, credit: 'Atahan3D' },

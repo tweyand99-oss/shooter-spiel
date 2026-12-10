@@ -29,6 +29,8 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 **Grenzen:** Automaten ohne Kollision (Platzhalter); kein eigener Trink-Ton/-Animation.
 
+**Figur „Mira“ (10.12.):** Timos Meshy-Fertigmodell neu geriggt (Ablauf in `assets-quelle/figuren/README.md`), in der Figurenwahl. Neue Meshy-Figuren vom 10.12.: Crimson Lace, Golden Shoreline (stehend) als Nächstes; Scarlet Elegance kniet (braucht stehende Neufassung); Export von Timo abgelehnt; Midnight Allure, Midnight Portrait, Poolside Confidence und Reclining Portrait werden wegen Nacktheit/sexueller Pose nicht eingebaut (AGENTS.md Abschnitt 2). Werkzeuge: `npx gltfpack`, `@gltf-transform/cli`, `pip install bpy==5.3.0` (von Timo freigegeben).
+
 **Fabrik-Karte „Glutwerk“ (10.12., T: Fabrik, mittel 5–7 Bereiche, freie Modelle + eigene Formen, ohne Strom-Schalter, Siedlung ersetzen):**
 - `src/engine/factory-map.ts`: Werkhof (Start, Zone `hof`, 0) → Lagerhalle 750 → Verwaltung 1000 / Gießerei 1250 (Hochofen, 3 Lava, Schlackepresse) → Kesselhaus 1500; Werkhof → Verladebahnhof 1000. Baumstruktur (kein Rundweg), weil eine Tür nur eine Zone öffnet; Rundweg später mit Türen für zwei Zonen.
 - 14 Fenster/Barrikaden mit 15 Spawns, 4 Kisten, 6 Wandkäufe, 13 Stationen (alle Perks verteilt), 3 Gullys, 4 Starts.

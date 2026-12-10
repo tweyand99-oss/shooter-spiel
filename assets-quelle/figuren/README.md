@@ -57,3 +57,12 @@ Ergebnis Nyxpaw: `rig-nyxpaw-posen.png`, Schärfe gegen Original `rig-nyxpaw-sch
 Ofelia (A-Pose): `landmarken/ofelia.json` mit Haar-Erkennung (`haar`: Farbton/Sättigung/Höhe; je Netz-Insel abgestimmt, oben Kopf, unten anteilig Körper). Grenze: Beim starken Vorbeugen (Ducken/Sprinten) liegen die langen Haare zerzaust auf den Schultern – bräuchte Haar-Knochen/Physik. Posen `rig-ofelia-posen.png`, Schärfe Original/Rig/Nyxpaw `rig-schaerfe.png`.
 Beide Rig-Dateien mit `--compress meshopt` (2,1–2,2 MB, Schärfe unverändert).
 Skimaske (Girl 2) **nicht** geriggt: rechter Arm eng gefaltet (Unter- an Oberarm), Waffe mit der Hand verschmolzen → würde beim Strecken reißen. Bräuchte erst Umposen/Trennen in Blender.
+
+## Mira (Meshy, 10.12.2026)
+
+Quelle: Timos `fertiges_modell_game_ready.glb` (Meshy, Draco-komprimiert, eigenes 24-Knochen-Skelett).
+1. `npx @gltf-transform/cli copy ein.glb roh.glb` (Draco entpacken – Blender-Modul hat keine Draco-Bibliothek)
+2. `python3 entskelett.py -- roh.glb ohne.glb` – Meshy-Skelett und Gewichte entfernen (sonst Risse beim Bewegen)
+3. Landmarken direkt aus den Meshy-Gelenken abgeleitet: `landmarken/meshy.json`
+4. `riggen.py`, dann `optimize --simplify-ratio 0.31 … --texture-size 2048 --texture-compress webp --compress meshopt` → 1,4 MB, ca. 60.000 Dreiecke
+Posen: `rig-mira-posen.png`. Bekannt: eine Haarsträhne steht beim Zielen/Ducken seitlich ab (bräuchte `haar` in der JSON).
