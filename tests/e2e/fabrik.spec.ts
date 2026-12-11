@@ -60,7 +60,7 @@ test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }
     // Timos Meshy-Modelle: Westen-Station, Perk-Automat + Rolltor, Fensterbretter, Werkstatt, Spezialwaffen
     ['meshy-weste', -15.5, 7, 1, Math.PI / 2], ['meshy-perk-tor', -6, 9, 1, Math.PI], ['meshy-bretter', -16, 0, 1, Math.PI / 2],
     ['meshy-werkstatt', -36, 25, 1, Math.PI / 2], ['meshy-spezial', 5.5, 36, 1, -Math.PI / 2],
-    ['meshy-lkw-kiste', 3, 1, 1, 0.25], ['raum-tresor', -34, 37, 1, Math.PI], ['raum-wiesel', -4, 42, 1, Math.PI], ['raum-hypercar', 28, -16.5, 1, 0], ['raum-lounge', 41.5, 51, 1, -Math.PI / 2], ['meshy-kaefig', -27, 24, 1, -Math.PI / 2],
+    ['meshy-lkw-kiste', 3, 1, 1, 0.25], ['raum-tresor', -34, 37, 1, Math.PI], ['raum-wiesel', -4, 42, 1, Math.PI], ['raum-hypercar', 28, -16.5, 1, 0], ['raum-lounge', 41.5, 51, 1, -Math.PI / 2], ['raum-marco', 25, 61.5, 1, Math.PI], ['raum-tresorraum', -34.4, 43.6, 1, Math.PI], ['raum-tresortuer', -34.2, 37, 1, Math.PI], ['meshy-kaefig', -27, 24, 1, -Math.PI / 2],
     ['meshy-hochofen', 26, 22, 1, Math.PI * 0.92], ['meshy-waggons', 22, 0, 1, -Math.PI / 2 + 0.25], ['meshy-stapler', 6, 17, 1, Math.PI * 0.85], ['meshy-presse', 15, 41, 1, Math.PI / 2],
     ['meshy-bahnhof', 34, 12, 1, -Math.PI / 2],
   ];
@@ -103,6 +103,7 @@ test('Diorama-Räume: frei begehbar (Spieler läuft durch den Durchgang hinein)'
   const rooms: [string, number, number, number, 'x' | 'z', number, number][] = [
     ['tresor', -34, 32.5, Math.PI, 'z', 36, 1], ['wiesel', -4, 37.5, Math.PI, 'z', 42, 1],
     ['hypercar', 28, -12.5, 0, 'z', -16, -1], ['lounge', 37.5, 51, -Math.PI / 2, 'x', 41, 1],
+    ['marco', 25, 57.5, Math.PI, 'z', 61, 1], ['tresorraum', -34.4, 39, Math.PI, 'z', 44, 1],
   ];
   for (const [name, x, z, yaw, axis, limit, dir] of rooms) {
     await page.evaluate(([x, z, yaw]) => {

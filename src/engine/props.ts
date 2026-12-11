@@ -18,6 +18,7 @@ export const PROP_NAMES = [
   'meshy_freight_boxcar', 'meshy_semi_truck', 'meshy_foundry_ladle', 'meshy_reinforced_container', 'meshy_open_wagon',
   'meshy_armed_forklift', 'meshy_zombie_lab_rack', 'meshy_combat_hypercar', 'meshy_server_gaming_lounge',
   'meshy_saschas_wiesel_diorama', 'meshy_mikes_dream_vault_diorama', 'meshy_hypercar_workshop_diorama',
+  'meshy_marcos_lounge_diorama',
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 
