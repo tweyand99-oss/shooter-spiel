@@ -66,3 +66,10 @@ Quelle: Timos `fertiges_modell_game_ready.glb` (Meshy, Draco-komprimiert, eigene
 3. Landmarken direkt aus den Meshy-Gelenken abgeleitet: `landmarken/meshy.json`
 4. `riggen.py`, dann `optimize --simplify-ratio 0.31 … --texture-size 2048 --texture-compress webp --compress meshopt` → 1,4 MB, ca. 60.000 Dreiecke
 Posen: `rig-mira-posen.png`. Bekannt: eine Haarsträhne steht beim Zielen/Ducken seitlich ab (bräuchte `haar` in der JSON).
+
+## Crimson, Scarlet, Sunny (Meshy, 11.12.2026)
+
+Quellen: Timos Quad-Remesh-Exporte (ohne Skelett). Crimson/Scarlet vorher auf ca. 65.000 Dreiecke vereinfacht (`gltf-transform simplify`), Sunny unverändert (56.000).
+Landmarken aus Raster-Ansichten (Vorder-/Seitenansicht mit 5-cm-Gitter) abgelesen: `landmarken/{crimson,scarlet,blond}.json`.
+Danach `riggen.py` und `optimize --no-simplify … --texture-size 2048 --texture-compress webp --compress meshopt` (1,3–1,8 MB).
+Golden Shoreline scheitert: Hände liegen an den Oberschenkeln → Arm-/Bein-Gewichte vermischen sich (Risse). Braucht A-Pose.

@@ -37,3 +37,13 @@ Modelle: Barrel_01, Barrel_02, barrel_03, cardboard_box_01, concrete_road_barrie
 korean_fire_extinguisher_01, metal_jerrycan, metal_tool_chest, metal_trash_can, old_tyre, overhead_crane,
 portable_generator, portable_welding_cart, power_box_01, propane_tank, utility_box_01, water_manhole_cover,
 wooden_crate_02, wooden_military_crate. Panorama: factory_yard (1K, HDR).
+
+## Figuren „Crimson“, „Scarlet“, „Sunny“ (`figuren/crimson-rig.glb`, `scarlet-rig.glb`, `blond-rig.glb`, 11.12.2026)
+
+Eigene Modelle von Timo Weyand, erstellt mit Meshy AI (Quad-Remesh-Fassungen „Crimson Lace Elegance“, „scarlet elegance apose“,
+„blonde woman textured“). Mit `riggen.py` geriggt (inkl. Brust-/Po-Federknochen); Animationen: Quaternius Universal Animation Library (CC0).
+
+## Stationen, Rolltor, Barrikadenbrett (`modelle/meshy_*.glb`, 11.12.2026)
+
+Eigene Modelle von Timo Weyand, erstellt mit Meshy AI: armor_vest_station, perk_vending_machine, special_weapon_station,
+workbench, roll_up_gate, barricade_plank. Mit gltf-transform stark vereinfacht (Texturen WebP 512–1024 px, meshopt).

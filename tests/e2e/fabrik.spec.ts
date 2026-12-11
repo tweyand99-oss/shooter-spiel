@@ -53,19 +53,23 @@ test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }
   await page.waitForTimeout(4000);
   await page.evaluate(STEP_FN);
   const views: [string, number, number, number, number][] = [
+    ['meshy-tor', -5, 11.5, 1, Math.PI], // zuerst: Türen noch zu
     ['hof', 0, 0, -1, 0.0], ['lager', -5, 20, 1, 0.0], ['verwaltung', -27, 25, 1, -Math.PI / 2],
     ['giesserei', 15, 20, 1, -Math.PI * 0.75], ['kesselhaus', 25, 47, 1, Math.PI], ['bahnhof', 25, 0, 1, -Math.PI / 2],
     ['hof-ausstattung', 2, -4, 1, Math.PI * 0.85], ['giesserei-ausstattung', 14, 23, 1, 0.3],
+    // Timos Meshy-Modelle: Westen-Station, Perk-Automat + Rolltor, Fensterbretter, Werkstatt, Spezialwaffen
+    ['meshy-weste', -15.5, 7, 1, Math.PI / 2], ['meshy-perk-tor', -6, 9, 1, Math.PI], ['meshy-bretter', -16, 0, 1, Math.PI / 2],
+    ['meshy-werkstatt', -36, 25, 1, Math.PI / 2], ['meshy-spezial', 5.5, 36, 1, -Math.PI / 2],
   ];
   for (const [name, x, z, , yaw] of views) {
-    await page.evaluate(([x, z, yaw]) => {
+    await page.evaluate(([x, z, yaw, keepDoors]) => {
       const g = (window as Any).__game.game;
-      for (const id of ['lager', 'verwaltung', 'giesserei', 'kesselhaus', 'bahnhof']) g.level.openZone(id);
+      if (!keepDoors) for (const id of ['lager', 'verwaltung', 'giesserei', 'kesselhaus', 'bahnhof']) g.level.openZone(id);
       g.local.player.teleport(x, 0.1, z);
       g.local.player.yaw = yaw;
       g.local.player.pitch = -0.05;
       (window as Any).__step(5);
-    }, [x, z, yaw]);
+    }, [x, z, yaw, name === 'meshy-tor'] as const);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `/tmp/fabrik-${name}.png` });
   }

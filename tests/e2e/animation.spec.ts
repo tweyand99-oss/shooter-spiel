@@ -68,15 +68,18 @@ test('Zielen und Schießen in Schulteransicht → Oberkörper Aim/Shoot', async 
   expect(up).toBe('Pistol_Shoot');
 });
 
-test('Mira (Meshy, neu geriggt) lädt mit Animationen und Federknochen', async ({ page }) => {
-  test.setTimeout(90_000);
-  await startWith(page, 'mira');
-  const r = await page.evaluate(() => {
-    const av = (window as Any).__game.game.localAvatar;
-    const names: string[] = [];
-    av.traverse((o: Any) => { if (o.isBone) names.push(o.name); });
-    return { anim: !!av.userData.anim, federn: names.filter((n) => /brust|po/.test(n)).length };
+for (const id of ['mira', 'crimson', 'scarlet', 'sunny']) {
+  test(`${id} (Meshy, geriggt) lädt mit Animationen und Brust-/Po-Federknochen`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await startWith(page, id);
+    const r = await page.evaluate(() => {
+      const av = (window as Any).__game.game.localAvatar;
+      const names: string[] = [];
+      av.traverse((o: Any) => { if (o.isBone) names.push(o.name); });
+      return { figur: av.userData.figur, anim: !!av.userData.anim, federn: names.filter((n) => /brust|po/.test(n)).length };
+    });
+    expect(r.figur).toBe(id);
+    expect(r.anim).toBe(true);
+    expect(r.federn).toBeGreaterThanOrEqual(4);
   });
-  expect(r.anim).toBe(true);
-  expect(r.federn).toBeGreaterThanOrEqual(4);
-});
+}

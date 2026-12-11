@@ -4,6 +4,19 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 11.12.2026 – Claude
+
+**Erledigt (Timos Meshy-Lieferung vom 11.12.):**
+- Figuren **Crimson**, **Scarlet**, **Sunny** (Meshy, Quad-Remesh) mit `riggen.py` geriggt, inkl. Brust-/Po-Federknochen (Federphysik greift automatisch über `DEF-brust*`/`DEF-po*`). Landmarken in `assets-quelle/figuren/landmarken/{crimson,scarlet,blond}.json` (abgelesen aus Raster-Ansichten). Wählbar in `FIGURES`/`FIGURE_IDS`; e2e-Test prüft alle Meshy-Figuren auf Animation + ≥ 4 Federknochen.
+- **Golden Shoreline nicht eingebaut:** Arme hängen eng am Körper, Hände berühren die Oberschenkel → Haut reißt beim Bewegen (große Flächen zwischen Arm und Bein, auch mit vollem Netz). Braucht eine A-Pose-Fassung.
+- **Midnight Allure / Midnight Portrait abgelehnt** (Oberkörper frei bzw. nackt – AGENTS.md: keine Nacktheit). Kopien gelöscht.
+- Modelle (`public/assets/modelle/meshy_*.glb`, zusammen 3,2 MB): Westen-, Spezialwaffen-, Perk-Station (alle Perk-Automaten gleich, unterscheiden sich über Leuchtstreifen + Schild), Werkbank (Waffen-Werkstatt), Rolltor auf allen Kauftüren (`dressDoors`, Kasten bleibt unsichtbar als Kollision), Barrikadenbrett (`dressBoards`). Neue Hilfe `loadFitted()` in `props.ts` (auf Maß bringen, auf den Boden stellen).
+- Bildertest um `meshy-*`-Ansichten ergänzt (`meshy-tor` zuerst, solange die Türen zu sind).
+
+**Offen:** Die übrigen 18 Meshy-Modelle (Mystery-Box, Schlackepresse, Hochofen, Dampfkessel, Gießpfanne, Güterwagen, Sattelzug, Container, Stapler, Käfig, Laborregal, Hypercar, Server-Lounge, 4 Dioramen) lagen nur auf Timos Laptop und waren beim Abholen nicht mehr unter Downloads – bitte hochladen. Golden Shoreline in A-Pose.
+
+---
+
 ## 10.12.2026 (abends) – Claude
 
 **Erledigt (Optik Fabrik „Glutwerk“, Timo 10.12.: „75 % Optik, 25 % Leistung, alles kostenlos“):**
