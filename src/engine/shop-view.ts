@@ -146,7 +146,7 @@ type StationLook = {
 const STATION_LOOK: Record<string, StationLook> = {
   spezial: { size: [1.6, 1.5, 0.35], color: 0x2e2a26, glow: 0xff6a1a, label: 'Spezialwaffen', text: '#ffb07a', model: 'meshy_special_weapon_station', modelSize: [1.7, 1.75, 1.2] },
   weste: { size: [1.2, 1.7, 0.35], color: 0x26303a, glow: 0x4aa8ff, label: 'Westen', text: '#9cc7ff', model: 'meshy_armor_vest_station', modelSize: [1.7, 1.75, 1.0] },
-  presse: { size: [1.3, 1.9, 1.0], color: 0x3a3330, glow: 0xff4a10, label: 'Schlackepresse', text: '#ff9a5a' },
+  presse: { size: [1.3, 1.9, 1.0], color: 0x3a3330, glow: 0xff4a10, label: 'Schlackepresse', text: '#ff9a5a', model: 'meshy_slag_press', modelSize: [1.9, 2.3, 1.4] },
   werkstatt: { size: [1.7, 0.95, 0.75], color: 0x4a3626, glow: 0xffd34a, label: 'Waffen-Werkstatt', text: '#ffd34a', model: 'meshy_workbench', modelSize: [1.9, 1.2, 1.8] },
 };
 

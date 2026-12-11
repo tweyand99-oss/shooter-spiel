@@ -47,3 +47,12 @@ Eigene Modelle von Timo Weyand, erstellt mit Meshy AI (Quad-Remesh-Fassungen „
 
 Eigene Modelle von Timo Weyand, erstellt mit Meshy AI: armor_vest_station, perk_vending_machine, special_weapon_station,
 workbench, roll_up_gate, barricade_plank. Mit gltf-transform stark vereinfacht (Texturen WebP 512–1024 px, meshopt).
+
+## Weitere Meshy-Modelle (`modelle/meshy_*.glb`, 11.12.2026)
+
+Eigene Modelle von Timo Weyand, erstellt mit Meshy AI: mystery_box, slag_press, steam_boiler, zombie_containment_cage,
+blast_furnace, freight_boxcar, semi_truck, foundry_ladle, reinforced_container, open_wagon, armed_forklift,
+zombie_lab_rack, combat_hypercar, server_gaming_lounge, saschas_wiesel_diorama, mikes_dream_vault_diorama,
+hypercar_workshop_diorama. Mit gltf-transform vereinfacht (Texturen WebP 1024 px, meshopt).
+Hinweis: Der Stapler trägt im Modell den Schriftzug einer echten Marke (Hyster) – vor einer Veröffentlichung
+außerhalb des Hobby-Projekts aus der Textur entfernen. Marcos Lounge nicht übernommen (erkennbare Marvel-Figuren).

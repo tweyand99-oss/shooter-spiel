@@ -14,6 +14,10 @@ export const PROP_NAMES = [
   // Timos Meshy-Modelle (11.12.2026)
   'meshy_armor_vest_station', 'meshy_barricade_plank', 'meshy_perk_vending_machine', 'meshy_roll_up_gate',
   'meshy_special_weapon_station', 'meshy_workbench',
+  'meshy_mystery_box', 'meshy_slag_press', 'meshy_steam_boiler', 'meshy_zombie_containment_cage', 'meshy_blast_furnace',
+  'meshy_freight_boxcar', 'meshy_semi_truck', 'meshy_foundry_ladle', 'meshy_reinforced_container', 'meshy_open_wagon',
+  'meshy_armed_forklift', 'meshy_zombie_lab_rack', 'meshy_combat_hypercar', 'meshy_server_gaming_lounge',
+  'meshy_saschas_wiesel_diorama', 'meshy_mikes_dream_vault_diorama', 'meshy_hypercar_workshop_diorama',
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 
@@ -28,6 +32,18 @@ export interface PropPlacement {
   solid?: boolean;
   /** Wirft Schatten (Standard: nur bei Kollisionsmodellen). */
   shadow?: boolean;
+  /** Auf Maß bringen [Breite, Höhe, Tiefe] (0 = folgt dem Seitenverhältnis), siehe `loadFitted`; Unterkante auf y. */
+  fit?: [number, number, number];
+  /** Mit `fit`: jede Achse einzeln strecken. */
+  stretch?: boolean;
+  /**
+   * Möbel als feste Hindernisse (Dreiecks-Kollision + Navmesh), z. B. in den Diorama-Räumen: unsichtbare Kopie
+   * ohne flache Teile (< 0,35 m, Boden/Kleinkram) und ohne Dreiecke in `clear` (freie Gänge, Welt-x1/z1/x2/z2).
+   */
+  collide?: boolean;
+  clear?: [number, number, number, number][];
+  /** Um diesen Anteil der Modellhöhe absenken (Bodenplatte eines Dioramas verschwindet im Boden). */
+  sinkFrac?: number;
 }
 
 const cache = new Map<PropName, Promise<THREE.Object3D>>();
@@ -94,14 +110,16 @@ export async function placeProps(root: THREE.Object3D, list: PropPlacement[]): P
   const box = new THREE.Box3();
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
+  const fitted = await Promise.all(list.map((p) => (p.fit ? loadFitted(p.prop, p.fit, p.stretch) : null)));
   list.forEach((p, i) => {
     const src = loaded.get(p.prop);
     if (!src) return;
-    const o = src.clone(true);
+    const o: THREE.Object3D = fitted[i] ?? src.clone(true);
     o.name = `deko_${p.prop}_${i}`;
     o.position.set(p.x, p.y, p.z);
     o.rotation.y = p.rotY ?? 0;
-    o.scale.setScalar(p.scale ?? 1);
+    if (!p.fit) o.scale.setScalar(p.scale ?? 1);
+    if (p.sinkFrac) o.position.y -= p.sinkFrac * box.setFromObject(o).getSize(size).y;
     const shadow = p.shadow ?? !!p.solid;
     o.traverse((c) => {
       const m = c as THREE.Mesh;
@@ -111,6 +129,7 @@ export async function placeProps(root: THREE.Object3D, list: PropPlacement[]): P
       m.receiveShadow = true;
     });
     root.add(o);
+    if (p.collide) root.add(collisionCopy(o, `moebel_${p.prop}_${i}`, p.clear ?? []));
     if (p.solid) {
       o.updateMatrixWorld(true);
       // Box im eigenen Drehsinn messen: kurz ohne Drehung auswerten
@@ -130,6 +149,35 @@ export async function placeProps(root: THREE.Object3D, list: PropPlacement[]): P
       root.add(hull);
     }
   });
+}
+
+/** Unsichtbare Kollisionskopie in Weltkoordinaten (ohne flache Teile und freie Gänge), siehe `PropPlacement.collide`. */
+function collisionCopy(o: THREE.Object3D, name: string, clear: [number, number, number, number][]): THREE.Mesh {
+  o.updateMatrixWorld(true);
+  const out: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  o.traverse((x) => {
+    const m = x as THREE.Mesh;
+    if (!m.isMesh) return;
+    const pos = m.geometry.getAttribute('position');
+    const idx = m.geometry.index;
+    const n = idx ? idx.count : pos.count;
+    for (let t = 0; t < n; t += 3) {
+      const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(m.matrixWorld);
+      b.fromBufferAttribute(pos, i1).applyMatrix4(m.matrixWorld);
+      c.fromBufferAttribute(pos, i2).applyMatrix4(m.matrixWorld);
+      if (Math.max(a.y, b.y, c.y) < 0.35) continue;
+      const cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
+      if (clear.some(([x1, z1, x2, z2]) => cx > Math.min(x1, x2) && cx < Math.max(x1, x2) && cz > Math.min(z1, z2) && cz < Math.max(z1, z2))) continue;
+      out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  const mesh = new THREE.Mesh(g, hullMat);
+  mesh.name = name;
+  return mesh;
 }
 
 /**

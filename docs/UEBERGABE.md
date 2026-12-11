@@ -4,6 +4,17 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 11.12.2026 (mittags) – Claude
+
+**Erledigt (restliche Meshy-Modelle aus `G:\3D-Dateien\Siedlung Glutfried shooter`):**
+- Mystery-Box (Waffenkiste), Schlackepresse (Station), Hochofen, Gießpfanne, Dampfkessel (×3), Sattelzug (Hof), Container (Hof + Bahnhof), Güterwagen + offener Wagen (Bahnhof), bewaffneter Stapler (Lager), Kampf-Hypercar (Bahnhof), Zombie-Käfig + Laborregal (Verwaltung). Die alten Kästen/Zylinder bleiben als unsichtbare Kollision (`mat.huelle`), die Modelle liegen darüber (`fit`/`stretch` in `PropPlacement`).
+- **Diorama-Räume** [Timo: „eigenständige betretbare Räume“, frei begehbar, ca. 8 × 8 m, nur Atmosphäre + Deckung]: Tresor (Mike, an der Verwaltung, Durchgang x −34), Wiesel (Sascha, an der Lagerhalle, x −4), Hypercar-Werkstatt (am Bahnhof, x 28), Server-Lounge (am Kesselhaus, z 51). Neue Öffnungsart `offen` (4 m) in `wall()`. Möbel blockieren über eine unsichtbare Kollisionskopie (`collide`: ohne Teile unter 0,35 m, mit freiem 2-m-Gang `clear` vom Durchgang zur Raummitte). Bodenplatte der Dioramen wird über `sinkFrac` versenkt.
+- Neuer Test „Diorama-Räume: frei begehbar“; Bildertest-Ansichten `raum-*` und `meshy-*`.
+
+**Offen:** Marcos Lounge (Marvel-Figuren im Regal) – Timo wünscht eigene Figuren „im Stil von Anime und Marvel“: am besten in Meshy neu erzeugen mit eigenen, nicht erkennbaren Figuren. Hyster-Schriftzug am Stapler. Golden Shoreline in A-Pose.
+
+---
+
 ## 11.12.2026 – Claude
 
 **Erledigt (Timos Meshy-Lieferung vom 11.12.):**
