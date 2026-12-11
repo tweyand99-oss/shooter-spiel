@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dressBoards } from './props';
 import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
 import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, betterZone, falloffFactor, type WeaponId, type HitZone, type WeaponClass } from '../logic/weapons';
@@ -257,6 +258,7 @@ export class Game {
   private readonly raycaster = new THREE.Raycaster();
   private readonly worldMeshes: THREE.Object3D[] = [];
   private readonly boardMeshes = new Map<string, THREE.Mesh[]>();
+  private readonly boardInstances = new Map<string, THREE.InstancedMesh>();
   private readonly boxMesh: THREE.Group;
   private readonly boxWeaponMeshes: THREE.Group[] = [];
   private readonly boxShown: (WeaponId | null)[] = [null, null];
@@ -1930,11 +1932,22 @@ export class Game {
       }
       this.boardMeshes.set(spot.barricade.id, boards);
     }
+    // Timos Meshy-Brett statt einfarbiger Kästen (lädt nach; bis dahin bleiben die Kästen sichtbar)
+    const ids = [...this.boardMeshes.keys()];
+    void dressBoards(ids.map((id) => this.boardMeshes.get(id)!), 1.5).then((list) => {
+      list?.forEach((inst, k) => {
+        this.boardInstances.set(ids[k], inst);
+        const spot = this.barricadeSpots.find((b) => b.barricade.id === ids[k]);
+        if (spot) inst.count = spot.barricade.boards;
+      });
+    });
   }
 
   updateBoards(spot: BarricadeSpot) {
     const boards = this.boardMeshes.get(spot.barricade.id);
     boards?.forEach((b, i) => { b.visible = i < spot.barricade.boards; });
+    const inst = this.boardInstances.get(spot.barricade.id);
+    if (inst) inst.count = spot.barricade.boards;
   }
 
   /** Liegt der Punkt draußen vor einem Fenster (höchstens 12 m)? Dann muss ein Zombie dort hindurch. */

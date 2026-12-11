@@ -217,10 +217,14 @@ test('Koop: Mitspieler mit Ofelia ist animiert (Gehen/Joggen beim Laufen)', asyn
   await host.waitForFunction(() => !!(window as Any).__game.scene.getObjectByName('mitspieler')?.userData.anim, undefined, { timeout: 60_000 });
   await guest.locator('canvas').click();
   await guest.keyboard.down('KeyW');
+  // Der Host läuft im Hintergrund-Tab (Bildwiederholung gedrosselt): beim Prüfen selbst ein Bild weiterrechnen,
+  // sonst sieht er den Mitspieler erst, wenn der schon an der Wand steht.
   await host.waitForFunction(() => {
-    const b = (window as Any).__game.scene.getObjectByName('mitspieler').userData.anim.current.base;
+    const w = window as Any;
+    w.__game.game.update(1 / 60);
+    const b = w.__game.scene.getObjectByName('mitspieler').userData.anim.current.base;
     return b === 'Walk_Loop' || b === 'Jog_Fwd_Loop';
-  }, undefined, { timeout: 10_000 });
+  }, undefined, { timeout: 10_000, polling: 50 });
   await guest.keyboard.up('KeyW');
 });
 

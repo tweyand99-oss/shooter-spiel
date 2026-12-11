@@ -4,6 +4,22 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 11.12.2026 – Claude
+
+**Erledigt (Timos Meshy-Lieferung vom 11.12.):**
+- Figuren **Crimson**, **Scarlet**, **Sunny** (Meshy, Quad-Remesh) mit `riggen.py` geriggt, inkl. Brust-/Po-Federknochen (Federphysik greift automatisch über `DEF-brust*`/`DEF-po*`). Landmarken in `assets-quelle/figuren/landmarken/{crimson,scarlet,blond}.json` (abgelesen aus Raster-Ansichten). Wählbar in `FIGURES`/`FIGURE_IDS`; e2e-Test prüft alle Meshy-Figuren auf Animation + ≥ 4 Federknochen.
+- **Golden Shoreline nicht eingebaut:** Arme hängen eng am Körper, Hände berühren die Oberschenkel → Haut reißt beim Bewegen (große Flächen zwischen Arm und Bein, auch mit vollem Netz). Braucht eine A-Pose-Fassung.
+- **Midnight Allure / Midnight Portrait abgelehnt** (Oberkörper frei bzw. nackt – AGENTS.md: keine Nacktheit). Kopien gelöscht.
+- Modelle (`public/assets/modelle/meshy_*.glb`, zusammen 2,3 MB; Stationen mit 512-px-Texturen, Tor 1024 px): Westen-, Spezialwaffen-, Perk-Station (alle Perk-Automaten gleich, unterscheiden sich über Leuchtstreifen + Schild), Werkbank (Waffen-Werkstatt), Rolltor auf allen Kauftüren (`dressDoors`, Kasten bleibt unsichtbar als Kollision), Barrikadenbrett (`dressBoards`). Neue Hilfe `loadFitted()` in `props.ts` (auf Maß bringen, auf den Boden stellen).
+- Bildertest um `meshy-*`-Ansichten ergänzt (`meshy-tor` zuerst, solange die Türen zu sind).
+- Leistung: Bretter je Fenster als ein InstancedMesh (sonst +26 Zeichenaufrufe, Perf-Test > 135); Meshy-Modelle werden vor dem Spielstart geladen und ihre Texturen beim Start hochgeladen (vorher Ruckler mitten im Spiel → Echtzeit-Tests fielen um).
+- Koop-Test „Mitspieler mit Ofelia ist animiert“: Host rechnet beim Prüfen selbst ein Bild weiter (Hintergrund-Tab ist gedrosselt).
+- Tests: Logik 202/202, Build ok, Browser-Tests in zwei Hälften 136/137 grün; „Zu Boden …“ (perks) fiel einmal unter Volllast, allein 2× grün. „Pausenmenü Zurück/Esc“ (menu:125) wackelt auch auf `main`.
+
+**Offen:** Die übrigen 18 Meshy-Modelle (Mystery-Box, Schlackepresse, Hochofen, Dampfkessel, Gießpfanne, Güterwagen, Sattelzug, Container, Stapler, Käfig, Laborregal, Hypercar, Server-Lounge, 4 Dioramen) lagen nur auf Timos Laptop und waren beim Abholen nicht mehr unter Downloads – bitte hochladen. Golden Shoreline in A-Pose.
+
+---
+
 ## 10.12.2026 (abends) – Claude
 
 **Erledigt (Optik Fabrik „Glutwerk“, Timo 10.12.: „75 % Optik, 25 % Leistung, alles kostenlos“):**

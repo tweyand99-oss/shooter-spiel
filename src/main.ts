@@ -6,7 +6,7 @@ import { Game } from './engine/game';
 import { buildLevel } from './engine/map-loader';
 import { buildGrayboxMap } from './engine/graybox-map';
 import { buildFactoryMap } from './engine/factory-map';
-import { placeProps } from './engine/props';
+import { dressDoors, MESHY_PROPS, placeProps, preloadProps } from './engine/props';
 import { NetSession, BUSY_TEXT, FULL_TEXT, type NetBackend } from './engine/net';
 import { attachGuest, attachHost } from './engine/coop';
 import { GameAudio } from './engine/audio';
@@ -110,9 +110,9 @@ window.addEventListener('keydown', unlockAudio);
 async function newGame(role: 'solo' | 'host' | 'gast', players: number, localIndex: number): Promise<Game> {
   menu.show(mapName === 'glutwerk' ? 'Glutwerk' : 'Siedlung Glutfeld', { text: 'Karte wird geladen …' });
   const physics = await initPhysics();
-  await loadEnvironmentOnce();
+  await Promise.all([loadEnvironmentOnce(), preloadProps(MESHY_PROPS)]);
   const mapRoot = mapName === 'glutwerk' ? buildFactoryMap() : buildGrayboxMap();
-  if (mapRoot.userData.props) await placeProps(mapRoot, mapRoot.userData.props);
+  if (mapRoot.userData.props) await Promise.all([placeProps(mapRoot, mapRoot.userData.props), dressDoors(mapRoot)]);
   const level = await buildLevel(mapRoot, physics);
   scene.add(level.scene);
   ground.removeFromParent(); // die Karte hat ihren eigenen Boden (sonst flimmert es)
@@ -120,6 +120,14 @@ async function newGame(role: 'solo' | 'host' | 'gast', players: number, localInd
   g.aimAssist = settings.aimAssist;
   g.viewMode = settings.ansicht;
   void g.setLocalFigure(settings.figur);
+  // Modelle (Stationen, Tore, Bretter) hängen sich gleich ein: Texturen jetzt hochladen statt beim ersten Hinsehen
+  await new Promise((r) => setTimeout(r, 0));
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material;
+    for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
+      for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture) renderer.three.initTexture(v as THREE.Texture);
+    }
+  });
   g.zombies.lowQuality = quality === 'niedrig';
   applyQuality(quality);
   renderer.setBloom(QUALITY_PRESETS[quality].bloom);

@@ -11,6 +11,9 @@ export const PROP_NAMES = [
   'exterior_aircon_unit', 'korean_fire_extinguisher_01', 'metal_jerrycan', 'metal_tool_chest', 'metal_trash_can',
   'old_tyre', 'overhead_crane', 'portable_generator', 'portable_welding_cart',
   'power_box_01', 'propane_tank', 'utility_box_01', 'water_manhole_cover', 'wooden_crate_02', 'wooden_military_crate',
+  // Timos Meshy-Modelle (11.12.2026)
+  'meshy_armor_vest_station', 'meshy_barricade_plank', 'meshy_perk_vending_machine', 'meshy_roll_up_gate',
+  'meshy_special_weapon_station', 'meshy_workbench',
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 
@@ -41,6 +44,41 @@ function loadProp(name: PropName): Promise<THREE.Object3D> {
 }
 
 const hullMat = new THREE.MeshBasicMaterial({ visible: false });
+
+/** Timos Meshy-Modelle für Stationen, Türen und Bretter: vor dem Spielstart laden (kein Ruckler mitten im Spiel). */
+export const MESHY_PROPS: PropName[] = PROP_NAMES.filter((n) => n.startsWith('meshy_'));
+export function preloadProps(names: PropName[]): Promise<void> {
+  return Promise.all(names.map((n) => loadProp(n).catch(() => null))).then(() => undefined);
+}
+
+/**
+ * Lädt ein Modell und gibt eine Kopie zurück, die auf dem Boden steht (Unterkante y = 0), in x/z mittig ist
+ * und auf die gewünschten Maße gebracht wird: `size` = [Breite, Höhe, Tiefe]; fehlende/0-Werte folgen dem
+ * Seitenverhältnis (nimmt den ersten gesetzten Wert). `stretch`: jede Achse einzeln (z. B. Rolltor).
+ * Alle Teile heißen `deko_…` (keine Kollision). Gibt null zurück, wenn die Datei fehlt.
+ */
+export async function loadFitted(name: PropName, size: [number, number, number], stretch = false): Promise<THREE.Group | null> {
+  let src: THREE.Object3D;
+  try { src = await loadProp(name); } catch (e) { console.warn(`Modell ${name} fehlt`, e); return null; }
+  const inner = src.clone(true);
+  const b = new THREE.Box3().setFromObject(inner);
+  const dim = b.getSize(new THREE.Vector3());
+  const c = b.getCenter(new THREE.Vector3());
+  const f = [size[0] / dim.x, size[1] / dim.y, size[2] / dim.z];
+  const first = f.find((v) => v > 0 && Number.isFinite(v)) ?? 1;
+  const sc = stretch ? f.map((v) => (v > 0 && Number.isFinite(v) ? v : first)) : [first, first, first];
+  if (!stretch) { const m = Math.min(...f.filter((v) => v > 0 && Number.isFinite(v))); sc.fill(m); }
+  inner.position.set(-c.x * sc[0], -b.min.y * sc[1], -c.z * sc[2]);
+  inner.scale.set(sc[0], sc[1], sc[2]);
+  inner.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) { m.name = `deko_${name}_${m.name || 'teil'}`; m.castShadow = true; m.receiveShadow = true; }
+  });
+  const g = new THREE.Group();
+  g.name = `deko_${name}`;
+  g.add(inner);
+  return g;
+}
 
 /**
  * Lädt alle benötigten Modelle und setzt die Platzierungen in `root`.
@@ -91,5 +129,50 @@ export async function placeProps(root: THREE.Object3D, list: PropPlacement[]): P
       hull.rotation.y = rot;
       root.add(hull);
     }
+  });
+}
+
+/**
+ * Türen (`zone_…`) bekommen Timos Rolltor-Modell; der Kasten bleibt unsichtbar als Kollision.
+ * Wird mit der Tür entfernt, wenn die Zone gekauft ist.
+ */
+export async function dressDoors(root: THREE.Object3D): Promise<void> {
+  const doors: THREE.Mesh[] = [];
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name.startsWith('zone_')) doors.push(o as THREE.Mesh); });
+  await Promise.all(doors.map(async (door) => {
+    const p = (door.geometry as THREE.BoxGeometry).parameters;
+    if (!p) return;
+    const alongX = p.width >= p.depth;
+    const gate = await loadFitted('meshy_roll_up_gate', [alongX ? p.width : p.depth, p.height, 0.25], true);
+    if (!gate) return;
+    gate.position.y = -p.height / 2;
+    if (!alongX) gate.rotation.y = Math.PI / 2;
+    door.add(gate);
+    door.material = hullMat;
+  }));
+}
+
+/**
+ * Bretter der Barrikaden: Meshy-Brett, je Barrikade als ein InstancedMesh (ein Zeichenaufruf statt eines je Brett).
+ * Die Brett-Kästen bleiben als unsichtbare Platzhalter; sichtbar sind die ersten `count` Bretter.
+ */
+export async function dressBoards(groups: THREE.Mesh[][], length: number): Promise<THREE.InstancedMesh[] | null> {
+  const plank = await loadFitted('meshy_barricade_plank', [length, 0, 0]);
+  if (!plank) return null;
+  plank.updateMatrixWorld(true);
+  const h = new THREE.Box3().setFromObject(plank).getSize(new THREE.Vector3()).y;
+  let src: THREE.Mesh | null = null;
+  plank.traverse((o) => { if (!src && (o as THREE.Mesh).isMesh) src = o as THREE.Mesh; });
+  if (!src) return null;
+  const m = src as THREE.Mesh;
+  const geo = m.geometry.clone().applyMatrix4(m.matrixWorld).translate(0, -h / 2, 0);
+  return groups.map((boards) => {
+    const inst = new THREE.InstancedMesh(geo, m.material, boards.length);
+    inst.name = 'deko_bretter';
+    inst.castShadow = true;
+    boards.forEach((b, i) => { b.updateMatrix(); inst.setMatrixAt(i, b.matrix); b.material = hullMat; });
+    inst.count = boards.filter((b) => b.visible).length;
+    boards[0]?.parent?.add(inst);
+    return inst;
   });
 }
