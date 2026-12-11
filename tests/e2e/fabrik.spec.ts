@@ -45,7 +45,7 @@ test('Fabrik Glutwerk: Marker, Zonen und Wege von jedem Spawn zum Start', async 
 
 test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }) => {
   test.skip(!(globalThis as Any).process?.env?.FABRIK_BILDER, 'nur bei Bedarf');
-  test.setTimeout(240_000); // ohne Grafikkarte (Software-Zeichnen) dauert „hoch“ lange
+  test.setTimeout(540_000); // ohne Grafikkarte (Software-Zeichnen) dauert „hoch“ lange
   await page.setViewportSize({ width: 1280, height: 720 });
   const grafik = (globalThis as Any).process?.env?.FABRIK_GRAFIK ?? 'hoch';
   await page.goto(`./?start=solo&grafik=${grafik}`);
@@ -60,6 +60,9 @@ test('Fabrik: Ansichten zum Prüfen (Bilder nach test-results)', async ({ page }
     // Timos Meshy-Modelle: Westen-Station, Perk-Automat + Rolltor, Fensterbretter, Werkstatt, Spezialwaffen
     ['meshy-weste', -15.5, 7, 1, Math.PI / 2], ['meshy-perk-tor', -6, 9, 1, Math.PI], ['meshy-bretter', -16, 0, 1, Math.PI / 2],
     ['meshy-werkstatt', -36, 25, 1, Math.PI / 2], ['meshy-spezial', 5.5, 36, 1, -Math.PI / 2],
+    ['meshy-lkw-kiste', 3, 1, 1, 0.25], ['raum-tresor', -34, 37, 1, Math.PI], ['raum-wiesel', -4, 42, 1, Math.PI], ['raum-hypercar', 28, -16.5, 1, 0], ['raum-lounge', 41.5, 51, 1, -Math.PI / 2], ['meshy-kaefig', -27, 24, 1, -Math.PI / 2],
+    ['meshy-hochofen', 26, 22, 1, Math.PI * 0.92], ['meshy-waggons', 22, 0, 1, -Math.PI / 2 + 0.25], ['meshy-stapler', 6, 17, 1, Math.PI * 0.85], ['meshy-presse', 15, 41, 1, Math.PI / 2],
+    ['meshy-bahnhof', 34, 12, 1, -Math.PI / 2],
   ];
   for (const [name, x, z, , yaw] of views) {
     await page.evaluate(([x, z, yaw, keepDoors]) => {
@@ -88,4 +91,31 @@ test('Fabrik: Runde 1 läuft – Zombies kommen durch die Hof-Fenster', async ({
   });
   expect(r.killedOrAlive).toBeGreaterThan(0);
   expect(r.inHof).toBeGreaterThan(0);
+});
+
+test('Diorama-Räume: frei begehbar (Spieler läuft durch den Durchgang hinein)', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('./?start=solo&grafik=niedrig');
+  await page.waitForFunction(() => !!(window as Any).__game?.game);
+  await page.evaluate(STEP_FN);
+  await page.locator('canvas').click();
+  // [Name, Start x, z, Blickrichtung, Ziel: Achse, Grenze, Richtung]
+  const rooms: [string, number, number, number, 'x' | 'z', number, number][] = [
+    ['tresor', -34, 32.5, Math.PI, 'z', 36, 1], ['wiesel', -4, 37.5, Math.PI, 'z', 42, 1],
+    ['hypercar', 28, -12.5, 0, 'z', -16, -1], ['lounge', 37.5, 51, -Math.PI / 2, 'x', 41, 1],
+  ];
+  for (const [name, x, z, yaw, axis, limit, dir] of rooms) {
+    await page.evaluate(([x, z, yaw]) => {
+      const g = (window as Any).__game.game;
+      for (const id of ['lager', 'verwaltung', 'giesserei', 'kesselhaus', 'bahnhof']) g.openZone(id);
+      g.local.player.teleport(x, 0.1, z);
+      g.local.player.yaw = yaw;
+      g.local.player.pitch = 0;
+    }, [x, z, yaw] as const);
+    await page.keyboard.down('KeyW');
+    await page.evaluate(() => (window as Any).__step(150)); // 2,5 s vorwärts
+    await page.keyboard.up('KeyW');
+    const p = await page.evaluate(() => { const q = (window as Any).__game.game.local.player.position; return { x: q.x, z: q.z }; });
+    expect((p[axis] - limit) * dir, `${name}: ${JSON.stringify(p)}`).toBeGreaterThan(0);
+  }
 });

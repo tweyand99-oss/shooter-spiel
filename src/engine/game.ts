@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dressBoards } from './props';
+import { dressBoards, loadFitted } from './props';
 import type { PlayerInput, Action } from '../logic/input-map';
 import { DEFAULT_BINDINGS, aimAssistPull } from '../logic/input-map';
 import { WeaponState, WEAPON_IDS, WEAPON_NAMES, isWonder, AUTOMATIC, computeDamage, spreadDirections, betterZone, falloffFactor, type WeaponId, type HitZone, type WeaponClass } from '../logic/weapons';
@@ -369,6 +369,12 @@ export class Game {
     const glow = new THREE.PointLight(0x7fd0ff, 2, 4, 2);
     glow.position.y = 1.2;
     this.boxMesh.add(crate, glow);
+    // Timos Meshy-Kiste statt des braunen Kastens (vorgeladen, daher praktisch sofort da)
+    void loadFitted('meshy_mystery_box', [1.4, 0, 0]).then((m) => {
+      if (!m) return;
+      this.boxMesh.add(m);
+      crate.visible = false;
+    });
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const wm = new THREE.Group();
       wm.position.y = 1.0;

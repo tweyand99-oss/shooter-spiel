@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { PropPlacement } from './props';
+import type { PropName, PropPlacement } from './props';
 
 /**
  * Fabrik-Karte „Glutwerk“ [T 10.12.: Fabrik/Industriegelände, mittel, 6 Bereiche, ersetzt die Siedlung].
@@ -89,6 +89,8 @@ export function buildFactoryMap(): THREE.Group {
     // Farben über 1 (linear): leuchten mit Bloom, bleiben ohne Bloom kräftig
     lava: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4a10).multiplyScalar(2.2) }),
     fensterLicht: new THREE.MeshBasicMaterial({ color: 0xc8b890 }),
+    // Kollisionskästen unter Meshy-Modellen (unsichtbar, kein Schatten)
+    huelle: new THREE.MeshBasicMaterial({ visible: false }),
     lampe: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c8).multiplyScalar(1.5) }),
     schiene: new THREE.MeshStandardMaterial({ color: 0x5a5048, metalness: 0.8, roughness: 0.5 }),
   };
@@ -132,7 +134,8 @@ export function buildFactoryMap(): THREE.Group {
    */
   type Opening =
     | { at: number; kind: 'tuer'; zone: string; cost: number; width?: number }
-    | { at: number; kind: 'fenster'; id: string; inward: number; spawn: [string, number, number] };
+    | { at: number; kind: 'fenster'; id: string; inward: number; spawn: [string, number, number] }
+    | { at: number; kind: 'offen'; width: number };
   const wall = (m: THREE.Material, x1: number, z1: number, x2: number, z2: number, h: number, openings: Opening[] = [], thick = 0.4, tile = 2.5) => {
     const alongX = z1 === z2;
     const a = alongX ? Math.min(x1, x2) : Math.min(z1, z2);
@@ -149,11 +152,13 @@ export function buildFactoryMap(): THREE.Group {
     let cur = a;
     let n = 0;
     for (const o of [...openings].sort((p, q) => p.at - q.at)) {
-      const w = o.kind === 'tuer' ? (o.width ?? 3) : 1.4;
+      const w = o.kind === 'fenster' ? 1.4 : (o.width ?? 3);
       const s = o.at - w / 2, e = o.at + w / 2;
       place(cur, s, 0, h, `${id}_${n++}`);
       cur = e;
-      if (o.kind === 'tuer') {
+      if (o.kind === 'offen') {
+        place(s, e, Math.min(3.2, h), h, `${id}_sturz_${n++}`);
+      } else if (o.kind === 'tuer') {
         const dh = Math.min(3.2, h);
         place(s, e, dh, h, `${id}_sturz_${n++}`);
         const door = place(s, e, 0, dh, `zone_${o.zone}_${o.cost}`, mat.tor);
@@ -210,9 +215,11 @@ export function buildFactoryMap(): THREE.Group {
   box('pfoertnerhaus', mat.mauer, -16.5, 1.5, -11.5, 6, 3, 6);
   box('pfoertnerhaus_dach', mat.rost, -16.5, 3.1, -11.5, 6.6, 0.2, 6.6);
   box('deko_pfoertner_fenster', mat.fensterLicht, -13.45, 1.6, -11.5, 0.05, 1, 3, 2, false);
-  box('lkw_auflieger', mat.container, 6, 1.6, -6, 9, 2.6, 2.5, 3);
-  box('lkw_kabine', mat.rost, 0.4, 1.4, -6, 2.2, 2.4, 2.4);
-  box('container_hof', mat.container, -9, 1.3, 7, 6, 2.6, 2.4, 3);
+  box('lkw_auflieger', mat.huelle, 6, 1.6, -6, 9, 2.6, 2.5, 3, false);
+  box('lkw_kabine', mat.huelle, 0.4, 1.4, -6, 2.2, 2.4, 2.4, 2, false);
+  prop({ prop: 'meshy_semi_truck', x: 4.9, y: 0, z: -6, fit: [11.2, 0, 0], shadow: true });
+  box('container_hof', mat.huelle, -9, 1.3, 7, 6, 2.6, 2.4, 3, false);
+  prop({ prop: 'meshy_reinforced_container', x: -9, y: 0, z: 7, fit: [6, 2.6, 2.4], stretch: true, shadow: true });
   crate('hof_a', -12, -4, 1.2, 2);
   crate('hof_b', -10.6, -4.2, 1.2, 1);
   crate('hof_c', 14, 6, 1.2, 1);
@@ -236,6 +243,7 @@ export function buildFactoryMap(): THREE.Group {
   const H_LAGER = 8;
   wall(mat.halle, -20, 15, 10, 15, H_LAGER, [{ at: -5, kind: 'tuer', zone: 'lager', cost: 750 }]);
   wall(mat.halle, -20, 40, 10, 40, H_LAGER, [
+    { at: -4, kind: 'offen', width: 4 },
     { at: -12, kind: 'fenster', id: 'lager_1', inward: Math.PI, spawn: ['lager_1', -12, 45] },
     { at: 2, kind: 'fenster', id: 'lager_2', inward: Math.PI, spawn: ['lager_2', 2, 45] },
   ]);
@@ -250,7 +258,8 @@ export function buildFactoryMap(): THREE.Group {
       for (let i = 0; i < 3; i++) box(`deko_ware_${x}_${z1}_${i}`, mat.holz, x, 0.5 + i * 1.3, zc, 1.0, 0.9, len - 0.4, 1.2);
     }
   }
-  box('gabelstapler', mat.rostGrob, 3, 1.1, 21, 1.4, 2.2, 2.6, 1.5);
+  box('gabelstapler', mat.huelle, 3, 1.1, 21, 1.4, 2.2, 2.6, 1.5, false);
+  prop({ prop: 'meshy_armed_forklift', x: 3, y: 0, z: 21, rotY: -Math.PI / 2, fit: [2.9, 0, 0], shadow: true });
   crate('lager_a', 5, 33, 1.2, 3);
   crate('lager_b', 6.3, 33, 1.2, 2);
   for (const [x, z] of [[-10, 22], [-10, 33], [2, 27]] as const) lamp(x, H_LAGER - 0.6, z);
@@ -265,7 +274,7 @@ export function buildFactoryMap(): THREE.Group {
   // --- 3 Verwaltung 1000 ---------------------------------------------------------
   const H_BUERO = 3.5;
   wall(mat.mauer, -40, 15, -20, 15, H_BUERO);
-  wall(mat.mauer, -40, 35, -20, 35, H_BUERO);
+  wall(mat.mauer, -40, 35, -20, 35, H_BUERO, [{ at: -34, kind: 'offen', width: 4 }]);
   wall(mat.mauer, -40, 15, -40, 35, H_BUERO, [
     { at: 20, kind: 'fenster', id: 'verwaltung_1', inward: Math.PI / 2, spawn: ['verwaltung_1', -45, 20] },
     { at: 30, kind: 'fenster', id: 'verwaltung_2', inward: Math.PI / 2, spawn: ['verwaltung_2', -45, 30] },
@@ -277,6 +286,9 @@ export function buildFactoryMap(): THREE.Group {
   box('schreibtisch_1', mat.holz, -35, 0.4, 18.5, 2.2, 0.8, 1.1, 1);
   box('schreibtisch_2', mat.holz, -25, 0.4, 31, 2.2, 0.8, 1.1, 1);
   box('aktenschrank_1', mat.rost, -21, 1, 18, 0.6, 2, 1.6, 1);
+  // Timos Meshy-Modelle: Zombie-Käfig und Laborregal (Diorama-Räume siehe unten)
+  prop({ prop: 'meshy_zombie_containment_cage', x: -23, y: 0, z: 22, rotY: -Math.PI / 2, fit: [0, 2.6, 0], solid: true });
+  prop({ prop: 'meshy_zombie_lab_rack', x: -20.45, y: 0, z: 29.5, rotY: -Math.PI / 2, fit: [0, 2.2, 0.6] });
   lamp(-35, H_BUERO - 0.3, 25);
   lamp(-25, H_BUERO - 0.3, 25);
   marker('wandkauf_sturmgewehr', -26, 0, 34.75, Math.PI);
@@ -294,13 +306,15 @@ export function buildFactoryMap(): THREE.Group {
   wall(mat.halle, 10, 45, 40, 45, H_GIESS, [{ at: 25, kind: 'tuer', zone: 'kesselhaus', cost: 1500 }]);
   roof('giesserei', 10, 15, 40, 45, H_GIESS);
   // Hochofen mit Abstich-Rinne
-  const ofen = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.6, 10, 20), mat.rostGrob);
+  const ofen = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.6, 10, 20), mat.huelle);
+  prop({ prop: 'meshy_blast_furnace', x: 30, y: 0, z: 36, fit: [0, 11.5, 0], shadow: true });
   ofen.name = 'hochofen';
   ofen.position.set(30, 5, 36);
-  ofen.castShadow = ofen.receiveShadow = true;
+  ofen.castShadow = false;
   root.add(ofen);
   box('deko_ofenmaul', mat.lava, 30, 1, 32.95, 1.6, 1.2, 0.2, 1, false);
-  box('giesspfanne', mat.rost, 18, 1.2, 38, 2.4, 2.4, 2.4, 1.5);
+  box('giesspfanne', mat.huelle, 18, 1.2, 38, 2.4, 2.4, 2.4, 1.5, false);
+  prop({ prop: 'meshy_foundry_ladle', x: 18, y: 0, z: 38, rotY: Math.PI / 2, fit: [0, 2.6, 0], shadow: true });
   box('laufsteg', mat.gitter, 25, 4.5, 20, 22, 0.2, 2, 2, false);
   for (const x of [15, 25, 35]) box(`laufsteg_stuetze_${x}`, mat.rost, x, 2.25, 20, 0.3, 4.5, 0.3, 1);
   for (const [i, x, z, r] of [[1, 30, 29.5, 1.3], [2, 23, 33, 1.0], [3, 34, 25, 1.1]] as const) {
@@ -326,13 +340,14 @@ export function buildFactoryMap(): THREE.Group {
     { at: 32, kind: 'fenster', id: 'kesselhaus_2', inward: Math.PI, spawn: ['kesselhaus_2', 32, 65] },
   ]);
   wall(mat.mauer, 10, 45, 10, 60, H_KESSEL);
-  wall(mat.mauer, 40, 45, 40, 60, H_KESSEL);
+  wall(mat.mauer, 40, 45, 40, 60, H_KESSEL, [{ at: 51, kind: 'offen', width: 4 }]);
   roof('kesselhaus', 10, 45, 40, 60, H_KESSEL);
   for (const [i, x, z] of [[1, 16, 51], [2, 24, 54], [3, 33, 50]] as const) {
-    const kessel = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 4.5, 16).rotateZ(Math.PI / 2), mat.rost);
+    const kessel = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 4.5, 16).rotateZ(Math.PI / 2), mat.huelle);
+    prop({ prop: 'meshy_steam_boiler', x, y: 0, z, fit: [4.8, 0, 0], shadow: true });
     kessel.name = `kessel_${i}`;
     kessel.position.set(x, 1.4, z);
-    kessel.castShadow = kessel.receiveShadow = true;
+    kessel.castShadow = false;
     root.add(kessel);
   }
   box('rohr_oben', mat.rost, 25, 4.2, 57.5, 28, 0.5, 0.5, 1, false);
@@ -349,22 +364,49 @@ export function buildFactoryMap(): THREE.Group {
     { at: 8, kind: 'fenster', id: 'bahnhof_2', inward: -Math.PI / 2, spawn: ['bahnhof_2', 60, 8] },
   ]);
   wall(mat.mauer, 20, -15, 55, -15, 4, [
+    { at: 28, kind: 'offen', width: 4 },
     { at: 40, kind: 'fenster', id: 'bahnhof_3', inward: 0, spawn: ['bahnhof_3', 40, -20] },
   ]);
   for (const z of [-6, 6]) {
     for (const dz of [-0.75, 0.75]) box(`deko_schiene_${z}_${dz}`, mat.schiene, 37.5, 0.08, z + dz, 35, 0.16, 0.12, 2, false);
     for (let x = 21; x < 55; x += 1.2) box(`deko_schwelle_${z}_${x.toFixed(1)}`, mat.holz, x, 0.04, z, 0.3, 0.08, 2.2, 1, false);
   }
-  box('waggon_1', mat.container, 40, 2, -6, 12, 3, 2.9, 3);
-  box('waggon_1_fahrwerk', mat.rost, 40, 0.35, -6, 11, 0.7, 2.2, 1.5);
-  box('waggon_2', mat.container, 30, 2, 6, 10, 3, 2.9, 3);
-  box('waggon_2_fahrwerk', mat.rost, 30, 0.35, 6, 9, 0.7, 2.2, 1.5);
-  box('container_bahnhof', mat.container, 48, 1.3, 10.5, 6, 2.6, 2.4, 3);
+  box('waggon_1', mat.huelle, 40, 2, -6, 12, 3, 2.9, 3, false);
+  box('waggon_1_fahrwerk', mat.huelle, 40, 0.35, -6, 11, 0.7, 2.2, 1.5, false);
+  prop({ prop: 'meshy_freight_boxcar', x: 40, y: 0, z: -6, fit: [12.5, 3.6, 2.9], stretch: true, shadow: true });
+  box('waggon_2', mat.huelle, 30, 2, 6, 10, 3, 2.9, 3, false);
+  box('waggon_2_fahrwerk', mat.huelle, 30, 0.35, 6, 9, 0.7, 2.2, 1.5, false);
+  prop({ prop: 'meshy_open_wagon', x: 30, y: 0, z: 6, fit: [10.5, 2.8, 2.9], stretch: true, shadow: true });
+  box('container_bahnhof', mat.huelle, 48, 1.3, 10.5, 6, 2.6, 2.4, 3, false);
+  prop({ prop: 'meshy_reinforced_container', x: 48, y: 0, z: 10.5, rotY: Math.PI, fit: [6, 2.6, 2.4], stretch: true, shadow: true });
+  prop({ prop: 'meshy_combat_hypercar', x: 40, y: 0, z: 11, rotY: 0.15, fit: [4.6, 0, 0], solid: true });
   crate('bahnhof_a', 26, -11, 1.2, 2);
   crate('bahnhof_b', 50, -1, 1.2, 1);
   marker('waffenkiste_bahnhof', 46, 0, -13.4, 0);
   marker('station_perk_ausdauer', 54.4, 0, 1, -Math.PI / 2);
   marker('station_perk_faustschlag', 30, 0, 14.4, Math.PI);
+
+  // --- Diorama-Räume (Timos Meshy-Dioramen, 8 × 8 m, frei begehbar, Möbel als Deckung) [T 11.12.] -------
+  const H_RAUM = 4;
+  /** Raum x1…x2 / z1…z2 an einer bestehenden Wand (`offen`: die Seite mit dem Durchgang bleibt weg). */
+  const dioramaRoom = (id: string, model: PropName, x1: number, z1: number, x2: number, z2: number, offen: 'n' | 's' | 'o' | 'w', rotY: number, sinkFrac: number) => {
+    // freier Gang (2 m breit) vom Durchgang bis zur Raummitte
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+    const gang: [number, number, number, number] = offen === 's' ? [mx - 1, z1, mx + 1, mz] : offen === 'n' ? [mx - 1, mz, mx + 1, z2]
+      : offen === 'w' ? [x1, mz - 1, mx, mz + 1] : [mx, mz - 1, x2, mz + 1];
+    floor(`raum_${id}`, mat.hof, x1, z1, x2, z2, 3);
+    if (offen !== 's') wall(mat.mauer, x1, z1, x2, z1, H_RAUM);
+    if (offen !== 'n') wall(mat.mauer, x1, z2, x2, z2, H_RAUM);
+    if (offen !== 'w') wall(mat.mauer, x1, z1, x1, z2, H_RAUM);
+    if (offen !== 'o') wall(mat.mauer, x2, z1, x2, z2, H_RAUM);
+    roof(`raum_${id}`, x1, z1, x2, z2, H_RAUM);
+    lamp((x1 + x2) / 2, H_RAUM - 0.3, (z1 + z2) / 2);
+    prop({ prop: model, x: (x1 + x2) / 2, y: 0, z: (z1 + z2) / 2, rotY, fit: [7.4, H_RAUM - 0.2, 7.4], sinkFrac, collide: true, clear: [gang], shadow: true });
+  };
+  dioramaRoom('hypercar', 'meshy_hypercar_workshop_diorama', 24, -23, 32, -15, 'n', 0, 0.105);
+  dioramaRoom('wiesel', 'meshy_saschas_wiesel_diorama', -8, 40, 0, 48, 's', Math.PI, 0.2);
+  dioramaRoom('tresor', 'meshy_mikes_dream_vault_diorama', -38, 35, -30, 43, 's', Math.PI, 0.125);
+  dioramaRoom('lounge', 'meshy_server_gaming_lounge', 40, 47, 48, 55, 'w', -Math.PI / 2, 0.15);
 
   // Etwas mehr Grundlicht in den Hallen (Halbkugellicht kostet kaum Leistung)
   const fill = new THREE.HemisphereLight(0xd8d0c8, 0x403830, 0.9);
