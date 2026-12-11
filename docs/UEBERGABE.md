@@ -4,6 +4,15 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 
 ---
 
+## 11.12.2026 (nachmittags) – Claude
+
+**Erledigt:**
+- **Marcos Lounge** als fünfter Raum (Kesselhaus-Nordwand, Durchgang x 25; Stromkästen dafür nach x 35/36 verschoben). Die erkennbaren Marvel-/One-Piece-Figuren im Regal sind per Blender-Skript (`/home/claude/neu11/marco/umfaerben2.py`, nicht im Repo) umgefärbt: Helligkeit grob verpixelt (Embleme/Stern weg), je Figur eigene Kostümfarben in 3 Toon-Stufen. Ergebnis: eigene, bunte Comic-/Anime-Figuren ohne Vorbild.
+- **Mikes Tresor:** Die runde Tresortür im Diorama führt jetzt durch die Nordwand (Durchgang 2 m bei x −34,4) in einen **Tresorraum** (x −38…−31, z 43…49): Stahlwände, zwei Tische mit Goldbarren (ein InstancedMesh), Geldpaletten, Militärkiste. `dioramaRoom` hat dafür `hinten` (Durchgang in der Gegenwand) und `freiExtra` (weitere freie Gänge).
+- Test „Diorama-Räume“ prüft jetzt auch Marco und den Weg durch die Tresortür.
+
+---
+
 ## 11.12.2026 (mittags) – Claude
 
 **Erledigt (restliche Meshy-Modelle aus `G:\3D-Dateien\Siedlung Glutfried shooter`):**
@@ -11,7 +20,7 @@ Neueste Einträge oben. Jede KI trägt am Ende ihrer Sitzung hier ein, was sie g
 - **Diorama-Räume** [Timo: „eigenständige betretbare Räume“, frei begehbar, ca. 8 × 8 m, nur Atmosphäre + Deckung]: Tresor (Mike, an der Verwaltung, Durchgang x −34), Wiesel (Sascha, an der Lagerhalle, x −4), Hypercar-Werkstatt (am Bahnhof, x 28), Server-Lounge (am Kesselhaus, z 51). Neue Öffnungsart `offen` (4 m) in `wall()`. Möbel blockieren über eine unsichtbare Kollisionskopie (`collide`: ohne Teile unter 0,35 m, mit freiem 2-m-Gang `clear` vom Durchgang zur Raummitte). Bodenplatte der Dioramen wird über `sinkFrac` versenkt.
 - Neuer Test „Diorama-Räume: frei begehbar“; Bildertest-Ansichten `raum-*` und `meshy-*`.
 
-**Offen:** Marcos Lounge (Marvel-Figuren im Regal) – Timo wünscht eigene Figuren „im Stil von Anime und Marvel“: am besten in Meshy neu erzeugen mit eigenen, nicht erkennbaren Figuren. Hyster-Schriftzug am Stapler. Golden Shoreline in A-Pose.
+**Offen:** Hyster-Schriftzug am Stapler. Golden Shoreline in A-Pose.
 
 ---
 

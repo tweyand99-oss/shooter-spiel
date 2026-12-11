@@ -336,6 +336,7 @@ export function buildFactoryMap(): THREE.Group {
   // --- 5 Kesselhaus 1500 -------------------------------------------------------------
   const H_KESSEL = 5;
   wall(mat.mauer, 10, 60, 40, 60, H_KESSEL, [
+    { at: 25, kind: 'offen', width: 4 },
     { at: 18, kind: 'fenster', id: 'kesselhaus_1', inward: Math.PI, spawn: ['kesselhaus_1', 18, 65] },
     { at: 32, kind: 'fenster', id: 'kesselhaus_2', inward: Math.PI, spawn: ['kesselhaus_2', 32, 65] },
   ]);
@@ -389,24 +390,62 @@ export function buildFactoryMap(): THREE.Group {
   // --- Diorama-Räume (Timos Meshy-Dioramen, 8 × 8 m, frei begehbar, Möbel als Deckung) [T 11.12.] -------
   const H_RAUM = 4;
   /** Raum x1…x2 / z1…z2 an einer bestehenden Wand (`offen`: die Seite mit dem Durchgang bleibt weg). */
-  const dioramaRoom = (id: string, model: PropName, x1: number, z1: number, x2: number, z2: number, offen: 'n' | 's' | 'o' | 'w', rotY: number, sinkFrac: number) => {
+  /** Tresorraum hinter Mikes Tresortür: Stahlwände, Goldbarren-Stapel und Geldpaletten (Deckung). */
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 0.9, roughness: 0.3, emissive: 0x3a2800 });
+  const geld = new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.8 });
+  const vaultRoom = (x1: number, z1: number, x2: number, z2: number) => {
+    floor('raum_tresorraum', mat.gitter, x1, z1, x2, z2, 2);
+    wall(mat.rost, x1, z2, x2, z2, H_RAUM);
+    wall(mat.rost, x1, z1, x1, z2, H_RAUM);
+    wall(mat.rost, x2, z1, x2, z2, H_RAUM);
+    roof('raum_tresorraum', x1, z1, x2, z2, H_RAUM);
+    lamp((x1 + x2) / 2, H_RAUM - 0.3, (z1 + z2) / 2);
+    // Goldbarren auf zwei Tischen (ein InstancedMesh = ein Zeichenaufruf)
+    const bar = new THREE.BoxGeometry(0.25, 0.09, 0.12);
+    const tische = [[x1 + 1.6, z2 - 1.2], [x2 - 1.6, z2 - 1.2]] as const;
+    const inst = new THREE.InstancedMesh(bar, gold, tische.length * 60);
+    inst.name = 'deko_goldbarren';
+    const mtx = new THREE.Matrix4();
+    let k = 0;
+    for (const [tx, tz] of tische) {
+      box(`tresor_tisch_${tx}`, mat.rost, tx, 0.45, tz, 2.0, 0.9, 1.0, 1);
+      for (let lage = 0; lage < 4; lage++) for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+        mtx.makeTranslation(tx - 0.6 + c * 0.3, 0.95 + lage * 0.09, tz - 0.25 + r * 0.16 + (lage % 2) * 0.04);
+        inst.setMatrixAt(k++, mtx);
+      }
+    }
+    inst.castShadow = true;
+    root.add(inst);
+    // Geldpaletten an der Seite
+    for (const [i, gx, gz] of [[1, x1 + 1, z1 + 1.6], [2, x2 - 1, z1 + 1.6]] as const) box(`tresor_geld_${i}`, geld, gx, 0.6, gz, 1.2, 1.2, 1.0, 1);
+    prop({ prop: 'wooden_military_crate', x: (x1 + x2) / 2 + 1.5, y: 0, z: z2 - 0.5, solid: true });
+  };
+  /** `hinten`: zusätzlicher Durchgang (x bzw. z, Breite) in der Wand gegenüber; `freiExtra`: weitere freie Gänge. */
+  const dioramaRoom = (id: string, model: PropName, x1: number, z1: number, x2: number, z2: number, offen: 'n' | 's' | 'o' | 'w', rotY: number, sinkFrac: number,
+    hinten?: { at: number; width: number }, freiExtra: [number, number, number, number][] = []) => {
     // freier Gang (2 m breit) vom Durchgang bis zur Raummitte
     const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
     const gang: [number, number, number, number] = offen === 's' ? [mx - 1, z1, mx + 1, mz] : offen === 'n' ? [mx - 1, mz, mx + 1, z2]
       : offen === 'w' ? [x1, mz - 1, mx, mz + 1] : [mx, mz - 1, x2, mz + 1];
     floor(`raum_${id}`, mat.hof, x1, z1, x2, z2, 3);
-    if (offen !== 's') wall(mat.mauer, x1, z1, x2, z1, H_RAUM);
-    if (offen !== 'n') wall(mat.mauer, x1, z2, x2, z2, H_RAUM);
-    if (offen !== 'w') wall(mat.mauer, x1, z1, x1, z2, H_RAUM);
-    if (offen !== 'o') wall(mat.mauer, x2, z1, x2, z2, H_RAUM);
+    const gegen = { s: 'n', n: 's', w: 'o', o: 'w' }[offen];
+    const oe = (seite: string) => (hinten && seite === gegen ? [{ ...hinten, kind: 'offen' as const }] : []);
+    if (offen !== 's') wall(mat.mauer, x1, z1, x2, z1, H_RAUM, oe('s'));
+    if (offen !== 'n') wall(mat.mauer, x1, z2, x2, z2, H_RAUM, oe('n'));
+    if (offen !== 'w') wall(mat.mauer, x1, z1, x1, z2, H_RAUM, oe('w'));
+    if (offen !== 'o') wall(mat.mauer, x2, z1, x2, z2, H_RAUM, oe('o'));
     roof(`raum_${id}`, x1, z1, x2, z2, H_RAUM);
     lamp((x1 + x2) / 2, H_RAUM - 0.3, (z1 + z2) / 2);
-    prop({ prop: model, x: (x1 + x2) / 2, y: 0, z: (z1 + z2) / 2, rotY, fit: [7.4, H_RAUM - 0.2, 7.4], sinkFrac, collide: true, clear: [gang], shadow: true });
+    prop({ prop: model, x: (x1 + x2) / 2, y: 0, z: (z1 + z2) / 2, rotY, fit: [7.4, H_RAUM - 0.2, 7.4], sinkFrac, collide: true, clear: [gang, ...freiExtra], shadow: true });
   };
   dioramaRoom('hypercar', 'meshy_hypercar_workshop_diorama', 24, -23, 32, -15, 'n', 0, 0.105);
   dioramaRoom('wiesel', 'meshy_saschas_wiesel_diorama', -8, 40, 0, 48, 's', Math.PI, 0.2);
-  dioramaRoom('tresor', 'meshy_mikes_dream_vault_diorama', -38, 35, -30, 43, 's', Math.PI, 0.125);
+  // Mikes Raum: die runde Tresortür im Diorama (bei x ≈ −34,4) führt durch die Nordwand in den Tresorraum
+  dioramaRoom('tresor', 'meshy_mikes_dream_vault_diorama', -38, 35, -30, 43, 's', Math.PI, 0.125, { at: -34.4, width: 2 }, [[-35.4, 38.5, -33.4, 43.3]]);
+  vaultRoom(-38, 43, -31, 49);
   dioramaRoom('lounge', 'meshy_server_gaming_lounge', 40, 47, 48, 55, 'w', -Math.PI / 2, 0.15);
+  // Marcos Lounge (Figuren im Regal umgefärbt: eigene Comic-/Anime-Helden statt Marvel/One Piece) [T 11.12.]
+  dioramaRoom('marco', 'meshy_marcos_lounge_diorama', 21, 60, 29, 68, 's', Math.PI, 0.12);
 
   // Etwas mehr Grundlicht in den Hallen (Halbkugellicht kostet kaum Leistung)
   const fill = new THREE.HemisphereLight(0xd8d0c8, 0x403830, 0.9);
@@ -462,8 +501,8 @@ function addDressing(prop: (p: PropPlacement) => void) {
   prop({ prop: 'metal_tool_chest', x: 39.5, y: 0, z: 48, rotY: -Q, solid: true });
   prop({ prop: 'portable_generator', x: 12.2, y: 0, z: 58.4, rotY: 0.3, solid: true });
   prop({ prop: 'metal_jerrycan', x: 13.4, y: 0, z: 59.1 });
-  prop({ prop: 'power_box_01', x: 25, y: 1.4, z: 59.75, rotY: Math.PI });
-  prop({ prop: 'power_box_01', x: 26, y: 1.4, z: 59.75, rotY: Math.PI });
+  prop({ prop: 'power_box_01', x: 35, y: 1.4, z: 59.75, rotY: Math.PI });
+  prop({ prop: 'power_box_01', x: 36, y: 1.4, z: 59.75, rotY: Math.PI });
   // Verladebahnhof
   prop({ prop: 'concrete_road_barrier', x: 36, y: 0, z: 0, solid: true });
   prop({ prop: 'concrete_road_barrier', x: 44, y: 0, z: 0.6, rotY: 0.15, solid: true });

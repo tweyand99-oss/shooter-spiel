@@ -55,4 +55,4 @@ blast_furnace, freight_boxcar, semi_truck, foundry_ladle, reinforced_container, 
 zombie_lab_rack, combat_hypercar, server_gaming_lounge, saschas_wiesel_diorama, mikes_dream_vault_diorama,
 hypercar_workshop_diorama. Mit gltf-transform vereinfacht (Texturen WebP 1024 px, meshopt).
 Hinweis: Der Stapler trägt im Modell den Schriftzug einer echten Marke (Hyster) – vor einer Veröffentlichung
-außerhalb des Hobby-Projekts aus der Textur entfernen. Marcos Lounge nicht übernommen (erkennbare Marvel-Figuren).
+außerhalb des Hobby-Projekts aus der Textur entfernen. Marcos Lounge (`meshy_marcos_lounge_diorama.glb`): Figuren im Regal per Skript umgefärbt und Embleme aufgelöst (eigene bunte Comic-/Anime-Helden statt der erkennbaren Marvel-/One-Piece-Figuren).
